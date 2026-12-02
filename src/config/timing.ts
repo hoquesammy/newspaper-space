@@ -1,16 +1,26 @@
-import type { AnimationPhase, TimelineState } from '../types';
+import type { OpenSubPhase, PresentationStage, TimelineState } from '../types';
 
 export const TIMING = {
-  dropStart: 0.0,
-  dropDuration: 2.8, // 0.0s – 2.8s dramatic sweeping fly-in
-  holdDuration: 1.0, // 2.8s – 3.8s closed front cover hold
-  sweepDuration: 3.6, // 3.8s – 7.4s crisp reduced page turns (5 leaves)
-  settleDuration: 1.8, // 7.4s – 9.2s smooth settle & slight zoom-out
-  revealStart: 8.2,
-  revealDuration: 2.6, // 8.2s – 10.8s fast sequential ink reveal
-  dotsStart: 10.8,
-  dotsDuration: 0.7, // 10.8s – 11.5s red attract dots appear
-  totalIntroDuration: 11.5,
+  /** Shot 1: Low-angle kinetic newspaper fly-in before HARD CUT to Shot 2 */
+  flyInDuration: 2.2,
+  /** Brief subtle editorial gleam right after Shot 1 -> Shot 2 hard cut */
+  cutFlashDuration: 0.28,
+  /** Inside 'opening': front cover opens cleanly */
+  coverOpenDuration: 0.85,
+  /** Inside 'opening': 5 crisp curved page turns */
+  sweepDuration: 3.1,
+  /** Inside 'opening': deceleration & slight zoom-out to wide readable spread */
+  settleDuration: 1.3,
+  /** Inside 'opening': sequential magic ink reveal start & duration */
+  revealStart: 3.8,
+  revealDuration: 1.75,
+  /** Inside 'opening': 6 red corner attract dots pop in */
+  dotsStart: 5.4,
+  dotsDuration: 0.55,
+  /** Total duration of 'opening' before entering 'openInteractive' */
+  openingTotalDuration: 5.95,
+  /** Duration of smooth 'closing' fold back to closed front cover */
+  closingDuration: 1.45,
 } as const;
 
 export function clamp01(value: number): number {
@@ -39,88 +49,193 @@ export function easeOutQuart(t: number): number {
   return 1 - Math.pow(1 - x, 4);
 }
 
-export function evaluateTimeline(t: number, sectionCount = 6): TimelineState {
-  const time = Math.max(0, t);
-
-  const dropEnd = TIMING.dropStart + TIMING.dropDuration;
-  const holdEnd = dropEnd + TIMING.holdDuration;
-  const sweepEnd = holdEnd + TIMING.sweepDuration;
-  const settleEnd = sweepEnd + TIMING.settleDuration;
-  const revealEnd = TIMING.revealStart + TIMING.revealDuration;
-  const dotsEnd = TIMING.dotsStart + TIMING.dotsDuration;
-
-  let phase: AnimationPhase;
-  if (time < dropEnd) {
-    phase = 'drop';
-  } else if (time < holdEnd) {
-    phase = 'hold';
-  } else if (time < sweepEnd) {
-    phase = 'sweep';
-  } else if (time < TIMING.revealStart) {
-    phase = 'settle';
-  } else if (time < TIMING.totalIntroDuration) {
-    phase = 'reveal';
-  } else {
-    phase = 'interactive';
-  }
-
-  const dropProgress = easeOutCubic((time - TIMING.dropStart) / TIMING.dropDuration);
-
-  // Front cover opens swiftly at the start of the sweep (first 0.95s)
-  const coverOpenDuration = 0.95;
-  const openCoverProgress = easeInOutQuart((time - holdEnd) / coverOpenDuration);
-
-  // Sweep progress across the crisp 3.6s sweep window
-  const rawSweep = clamp01((time - holdEnd) / TIMING.sweepDuration);
-  const sweepProgress = easeInOutCubic(rawSweep);
-
-  // Sweep velocity: ramps briskly after cover open, peaks mid-sweep, decelerates cleanly during settle
-  let sweepVelocity = 0;
-  if (time > holdEnd && time < settleEnd) {
-    if (time <= sweepEnd) {
-      const rampUp = easeOutCubic((time - holdEnd) / 0.85);
-      const cruiseWave = 0.82 + 0.18 * Math.sin(rawSweep * Math.PI);
-      sweepVelocity = clamp01(rampUp * cruiseWave);
-    } else {
-      const decelT = clamp01((time - sweepEnd) / TIMING.settleDuration);
-      sweepVelocity = 0.82 * (1 - easeOutQuart(decelT));
-    }
-  }
-
-  const settleProgress = easeInOutQuart((time - sweepEnd) / TIMING.settleDuration);
-  const zoomOutProgress = settleProgress;
-
-  // Masthead reveals first at the start of the reveal window
-  const mastheadReveal = easeOutCubic((time - TIMING.revealStart) / 0.65);
-
-  // Staggered sequential reveal for each newspaper section
-  const sectionReveals: number[] = [];
+/**
+ * Pure deterministic evaluator for the presenter-controlled state machine:
+ *   flyIn (Shot 1) --[HARD CUT]--> closedReady (Shot 2, Left "Open" button)
+ *   --[click Open]--> opening (5-leaf sweep -> settle -> magic ink reveal -> red dots)
+ *   --> openInteractive (Wide spread, Right "Close" button, target-directed per-section unblur)
+ *   --[click Close]--> closing (smooth reverse fold) --> closedReady
+ */
+export function evaluateStageTimeline(
+  stage: PresentationStage,
+  rawStageTime: number,
+  totalClock: number,
+  sectionCount = 6,
+): TimelineState {
+  const stageTime = Math.max(0, rawStageTime);
+  const time = Math.max(0, totalClock);
   const count = Math.max(1, sectionCount);
-  const sectionWindow = Math.max(0.55, TIMING.revealDuration / (count * 0.62));
-  const staggerSpan = Math.max(0, TIMING.revealDuration - sectionWindow);
-  const staggerStep = count > 1 ? staggerSpan / (count - 1) : 0;
 
-  for (let i = 0; i < count; i++) {
-    const start = TIMING.revealStart + i * staggerStep;
-    const localProgress = (time - start) / sectionWindow;
-    sectionReveals.push(easeOutCubic(localProgress));
+  if (stage === 'flyIn') {
+    const flyInProgress = clamp01(stageTime / TIMING.flyInDuration);
+    return {
+      time,
+      stageTime,
+      phase: 'flyIn',
+      cameraShot: 1,
+      cutFlash: 0,
+      flyInProgress,
+      openCoverProgress: 0,
+      sweepProgress: 0,
+      sweepVelocity: 0,
+      settleProgress: 0,
+      zoomOutProgress: 0,
+      mastheadReveal: 0,
+      sectionReveals: new Array(count).fill(0),
+      dotsProgress: 0,
+      closeProgress: 0,
+      openSubPhase: 'none',
+      canOpen: false,
+      canClose: false,
+      isInteractive: false,
+    };
   }
 
-  const dotsProgress = easeOutCubic((time - TIMING.dotsStart) / (dotsEnd - TIMING.dotsStart));
-  const isInteractive = time >= TIMING.totalIntroDuration;
+  if (stage === 'closedReady') {
+    // Crisp editorial shutter flash decays quickly right after the hard cut from Shot 1 -> Shot 2
+    const flashT = clamp01(stageTime / TIMING.cutFlashDuration);
+    const cutFlash = Math.pow(1 - flashT, 2.2);
+    return {
+      time,
+      stageTime,
+      phase: 'closedReady',
+      cameraShot: 2,
+      cutFlash,
+      flyInProgress: 1,
+      openCoverProgress: 0,
+      sweepProgress: 0,
+      sweepVelocity: 0,
+      settleProgress: 0,
+      zoomOutProgress: 0,
+      mastheadReveal: 0,
+      sectionReveals: new Array(count).fill(0),
+      dotsProgress: 0,
+      closeProgress: 0,
+      openSubPhase: 'none',
+      canOpen: true,
+      canClose: false,
+      isInteractive: false,
+    };
+  }
 
+  if (stage === 'opening') {
+    const t = stageTime;
+    const sweepEnd = TIMING.sweepDuration;
+    const settleEnd = sweepEnd + TIMING.settleDuration;
+
+    const openCoverProgress = easeInOutQuart(t / TIMING.coverOpenDuration);
+    const rawSweep = clamp01(t / TIMING.sweepDuration);
+    const sweepProgress = easeInOutCubic(rawSweep);
+
+    let sweepVelocity = 0;
+    if (t > 0 && t < settleEnd) {
+      if (t <= sweepEnd) {
+        const rampUp = easeOutCubic(t / 0.7);
+        const wave = 0.84 + 0.16 * Math.sin(rawSweep * Math.PI);
+        sweepVelocity = clamp01(rampUp * wave);
+      } else {
+        const decelT = clamp01((t - sweepEnd) / TIMING.settleDuration);
+        sweepVelocity = 0.84 * (1 - easeOutQuart(decelT));
+      }
+    }
+
+    const settleProgress = easeInOutQuart((t - sweepEnd) / TIMING.settleDuration);
+    const zoomOutProgress = settleProgress;
+
+    const mastheadReveal = easeOutCubic((t - TIMING.revealStart) / 0.5);
+
+    const sectionReveals: number[] = [];
+    const sectionWindow = Math.max(0.45, TIMING.revealDuration / (count * 0.65));
+    const staggerSpan = Math.max(0, TIMING.revealDuration - sectionWindow);
+    const staggerStep = count > 1 ? staggerSpan / (count - 1) : 0;
+    for (let i = 0; i < count; i++) {
+      const start = TIMING.revealStart + i * staggerStep;
+      sectionReveals.push(easeOutCubic((t - start) / sectionWindow));
+    }
+
+    const dotsProgress = easeOutCubic((t - TIMING.dotsStart) / TIMING.dotsDuration);
+
+    let openSubPhase: OpenSubPhase = 'sweep';
+    if (t >= TIMING.openingTotalDuration) {
+      openSubPhase = 'done';
+    } else if (t >= TIMING.revealStart) {
+      openSubPhase = 'reveal';
+    } else if (t >= sweepEnd) {
+      openSubPhase = 'settle';
+    }
+
+    return {
+      time,
+      stageTime,
+      phase: 'opening',
+      cameraShot: 2,
+      cutFlash: 0,
+      flyInProgress: 1,
+      openCoverProgress,
+      sweepProgress,
+      sweepVelocity,
+      settleProgress,
+      zoomOutProgress,
+      mastheadReveal,
+      sectionReveals,
+      dotsProgress,
+      closeProgress: 0,
+      openSubPhase,
+      canOpen: false,
+      canClose: false,
+      isInteractive: false,
+    };
+  }
+
+  if (stage === 'closing') {
+    const closeProgress = clamp01(stageTime / TIMING.closingDuration);
+    // Smoothly fold front cover right-over-left from 1.0 -> 0.0
+    const openCoverProgress = 1 - easeInOutQuart(closeProgress);
+    const dotsProgress = 1 - easeOutCubic(closeProgress / 0.22);
+    const fadeText = 1 - easeOutCubic((closeProgress - 0.1) / 0.45);
+    return {
+      time,
+      stageTime,
+      phase: 'closing',
+      cameraShot: 2,
+      cutFlash: 0,
+      flyInProgress: 1,
+      openCoverProgress,
+      sweepProgress: 0,
+      sweepVelocity: 0,
+      settleProgress: 0,
+      zoomOutProgress: 1 - easeInOutQuart(closeProgress),
+      mastheadReveal: fadeText,
+      sectionReveals: new Array(count).fill(fadeText),
+      dotsProgress,
+      closeProgress,
+      openSubPhase: 'none',
+      canOpen: false,
+      canClose: false,
+      isInteractive: false,
+    };
+  }
+
+  // stage === 'openInteractive'
   return {
     time,
-    phase,
-    dropProgress,
-    openCoverProgress,
-    sweepProgress,
-    sweepVelocity,
-    settleProgress,
-    zoomOutProgress,
-    mastheadReveal,
-    sectionReveals,
-    dotsProgress,
-    isInteractive,
+    stageTime,
+    phase: 'openInteractive',
+    cameraShot: 2,
+    cutFlash: 0,
+    flyInProgress: 1,
+    openCoverProgress: 1,
+    sweepProgress: 1,
+    sweepVelocity: 0,
+    settleProgress: 1,
+    zoomOutProgress: 1,
+    mastheadReveal: 1,
+    sectionReveals: new Array(count).fill(1),
+    dotsProgress: 1,
+    closeProgress: 0,
+    openSubPhase: 'done',
+    canOpen: false,
+    canClose: true,
+    isInteractive: true,
   };
 }

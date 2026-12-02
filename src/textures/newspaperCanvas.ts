@@ -25,11 +25,12 @@ const MASK_H = 1672;
 const SWEEP_W = 1024;
 const SWEEP_H = 1672;
 
-const INK_DARK = '#191613';
-const INK_BODY = '#24201b';
-const INK_MUTED = '#4c4439';
-const INK_RULE = '#29241e';
-const PLATE_BG = '#dfd2b6';
+// High-contrast carbon press ink on crisp archival white newsprint stock
+const INK_DARK = PAPER_COLORS.inkPrimary; // #111110
+const INK_BODY = '#181715';
+const INK_MUTED = '#46433d';
+const PAPER_WHITE = PAPER_COLORS.base; // #f7f6f1
+const PLATE_BG = '#f2f1ec';
 
 const FONT_MASTHEAD = '"UnifrakturMaguntia", Georgia, serif';
 const FONT_HEADLINE = '"Playfair Display", Georgia, serif';
@@ -60,16 +61,18 @@ async function waitForFonts(): Promise<void> {
     return;
   }
   const fontSpecs = [
-    '400 72px "UnifrakturMaguntia"',
-    '900 72px "Playfair Display"',
+    '400 160px "UnifrakturMaguntia"',
+    '900 78px "Playfair Display"',
     '700 48px "Playfair Display"',
-    'italic 700 32px "Playfair Display"',
-    '700 56px "Oswald"',
-    '500 28px "Oswald"',
-    '400 28px "Newsreader"',
-    '600 28px "Newsreader"',
-    'italic 400 24px "Newsreader"',
-    '600 20px "IBM Plex Mono"',
+    'italic 700 36px "Playfair Display"',
+    '700 180px "Oswald"',
+    '700 64px "Oswald"',
+    '500 30px "Oswald"',
+    '400 38px "Newsreader"',
+    '600 38px "Newsreader"',
+    '700 38px "Newsreader"',
+    'italic 400 28px "Newsreader"',
+    '600 24px "IBM Plex Mono"',
   ];
   const loads = fontSpecs.map((spec) => document.fonts.load(spec).catch(() => []));
   const timeout = new Promise<void>((resolve) => {
@@ -91,29 +94,52 @@ function createMaskRecorder(
   return {
     mark(x: number, y: number, w: number, h: number) {
       if (w <= 0 || h <= 0) return;
-      const pad = 2;
+      const pad = 3;
       const mx = Math.max(0, Math.floor(x * scale) - pad);
-      const my = Math.max(0, Math.floor(y * scale) - pad);
+      const my = Math.max(0, Math.floor((y - 2) * scale) - pad);
       const mw = Math.min(maskCtx.canvas.width - mx, Math.ceil(w * scale) + pad * 2);
-      const mh = Math.min(maskCtx.canvas.height - my, Math.ceil(h * scale) + pad * 2);
+      const mh = Math.min(maskCtx.canvas.height - my, Math.ceil((h + 4) * scale) + pad * 2);
       maskCtx.fillStyle = '#ffffff';
       maskCtx.fillRect(mx, my, mw, mh);
     },
   };
 }
 
+// ============================================================================
+// CLASSIC BROADSHEET RULES, ORNAMENTS & ENGRAVED MASTHEAD PRIMITIVES
+// ============================================================================
+
 function drawDoubleRule(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
   w: number,
-  thick = 4,
-  thin = 1.5,
+  thick = 5,
+  thin = 2,
   gap = 5,
-): void {
-  ctx.fillStyle = INK_RULE;
+): number {
+  ctx.fillStyle = INK_DARK;
   ctx.fillRect(x, y, w, thick);
   ctx.fillRect(x, y + thick + gap, w, thin);
+  return thick + gap + thin;
+}
+
+/** Heavy classic broadsheet thick-thin-thick triple editorial rule (8px + 2px + 3px) */
+function drawTripleRule(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  top = 8,
+  mid = 2,
+  bot = 3,
+  gap = 4,
+): number {
+  ctx.fillStyle = INK_DARK;
+  ctx.fillRect(x, y, w, top);
+  ctx.fillRect(x, y + top + gap, w, mid);
+  ctx.fillRect(x, y + top + gap + mid + gap, w, bot);
+  return top + gap + mid + gap + bot;
 }
 
 function drawHairline(
@@ -122,8 +148,8 @@ function drawHairline(
   y1: number,
   x2: number,
   y2: number,
-  width = 1.5,
-  color = 'rgba(41, 36, 30, 0.55)',
+  width = 1.6,
+  color = 'rgba(26, 25, 23, 0.52)',
 ): void {
   ctx.save();
   ctx.strokeStyle = color;
@@ -134,6 +160,260 @@ function drawHairline(
   ctx.stroke();
   ctx.restore();
 }
+
+function drawDiamond(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  color = INK_DARK,
+): void {
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(cx, cy - ry);
+  ctx.lineTo(cx + rx, cy);
+  ctx.lineTo(cx, cy + ry);
+  ctx.lineTo(cx - rx, cy);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawEightPointStar(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  outerR: number,
+  innerR: number,
+  color = INK_DARK,
+): void {
+  ctx.save();
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  const points = 8;
+  for (let i = 0; i < points * 2; i++) {
+    const r = i % 2 === 0 ? outerR : innerR;
+    const angle = (i * Math.PI) / points - Math.PI / 2;
+    const px = cx + Math.cos(angle) * r;
+    const py = cy + Math.sin(angle) * r;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+/** Centered heraldic press ornament strip above the masthead */
+function drawHeraldicCrestBar(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  label: string,
+  scale = 1,
+): void {
+  const cx = x + w * 0.5;
+  const cy = y + 12 * scale;
+
+  ctx.save();
+  ctx.font = `600 ${Math.round(18 * scale)}px ${FONT_MONO}`;
+  const labelW = ctx.measureText(label).width;
+  const sideGap = 36 * scale;
+  const leftEnd = cx - labelW * 0.5 - sideGap;
+  const rightStart = cx + labelW * 0.5 + sideGap;
+
+  // Flanking tapered ornamental rules
+  if (leftEnd > x + 40 * scale) {
+    ctx.fillStyle = INK_DARK;
+    ctx.fillRect(x, cy - 1.5 * scale, leftEnd - x, 2.2 * scale);
+    ctx.fillRect(x + 28 * scale, cy + 3.2 * scale, leftEnd - x - 40 * scale, 1 * scale);
+    drawDiamond(ctx, leftEnd + 10 * scale, cy, 6.5 * scale, 4.5 * scale);
+    drawEightPointStar(ctx, cx - labelW * 0.5 - 15 * scale, cy, 7.5 * scale, 3 * scale);
+  }
+  if (rightStart < x + w - 40 * scale) {
+    ctx.fillStyle = INK_DARK;
+    ctx.fillRect(rightStart, cy - 1.5 * scale, x + w - rightStart, 2.2 * scale);
+    ctx.fillRect(rightStart + 12 * scale, cy + 3.2 * scale, x + w - rightStart - 40 * scale, 1 * scale);
+    drawDiamond(ctx, rightStart - 10 * scale, cy, 6.5 * scale, 4.5 * scale);
+    drawEightPointStar(ctx, cx + labelW * 0.5 + 15 * scale, cy, 7.5 * scale, 3 * scale);
+  }
+
+  ctx.fillStyle = INK_DARK;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(label, cx, cy + 0.5);
+  ctx.restore();
+}
+
+/** Ornamental double-bordered classic newspaper Ear Box */
+function drawEarBox(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  topText: string,
+  mainText: string,
+  bottomText: string,
+): void {
+  ctx.save();
+  // Slight archival paper tint inside ear box
+  ctx.fillStyle = 'rgba(17, 17, 16, 0.025)';
+  ctx.fillRect(x, y, w, h);
+
+  // Heavy outer border + crisp inner hairline border
+  ctx.strokeStyle = INK_DARK;
+  ctx.lineWidth = 3.6;
+  ctx.strokeRect(x + 1.8, y + 1.8, w - 3.6, h - 3.6);
+  ctx.lineWidth = 1.4;
+  ctx.strokeRect(x + 8, y + 8, w - 16, h - 16);
+
+  // Corner ornamental diamond pips
+  const inset = 15;
+  drawDiamond(ctx, x + inset, y + inset, 3.2, 3.2);
+  drawDiamond(ctx, x + w - inset, y + inset, 3.2, 3.2);
+  drawDiamond(ctx, x + inset, y + h - inset, 3.2, 3.2);
+  drawDiamond(ctx, x + w - inset, y + h - inset, 3.2, 3.2);
+
+  // Top label
+  ctx.fillStyle = INK_MUTED;
+  ctx.font = `600 18px ${FONT_MONO}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(topText, x + w * 0.5, y + h * 0.25);
+
+  // Thin ornamental divider
+  drawHairline(ctx, x + 28, y + h * 0.38, x + w - 28, y + h * 0.38, 1.1, 'rgba(17,17,16,0.45)');
+
+  // Main bold line (fitted cleanly)
+  ctx.fillStyle = INK_DARK;
+  let mainSize = 32;
+  while (mainSize > 20) {
+    ctx.font = `700 ${mainSize}px ${FONT_CONDENSED}`;
+    if (ctx.measureText(mainText).width <= w - 34) break;
+    mainSize -= 1;
+  }
+  ctx.font = `700 ${mainSize}px ${FONT_CONDENSED}`;
+  ctx.fillText(mainText, x + w * 0.5, y + h * 0.57);
+
+  // Bottom mono note
+  ctx.fillStyle = INK_DARK;
+  ctx.font = `600 16px ${FONT_MONO}`;
+  ctx.fillText(bottomText, x + w * 0.5, y + h * 0.8);
+  ctx.restore();
+}
+
+/**
+ * Multi-pass bold engraved letterpress rendering of "The Daily News" in UnifrakturMaguntia.
+ * Adds subtle engraved drop-shadow (+2.5px echo) and multi-pass press ink thickness so it
+ * feels unmistakably historic, authoritative, and sculptural.
+ */
+function drawEngravedMasthead(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  x: number,
+  y: number,
+  maxWidth: number,
+  maxFontSize: number,
+  minFontSize: number,
+  align: CanvasTextAlign = 'center',
+  withFlankingStars = true,
+): { fontSize: number; textWidth: number } {
+  let size = maxFontSize;
+  while (size > minFontSize) {
+    ctx.font = `400 ${size}px ${FONT_MASTHEAD}`;
+    if (ctx.measureText(text).width <= maxWidth) break;
+    size -= 2;
+  }
+
+  ctx.save();
+  ctx.font = `400 ${size}px ${FONT_MASTHEAD}`;
+  ctx.textAlign = align;
+  ctx.textBaseline = 'top';
+  const textWidth = ctx.measureText(text).width;
+  const drawX = align === 'center' ? x + maxWidth * 0.5 : align === 'right' ? x + maxWidth : x;
+
+  const shadowOff = Math.max(2, size * 0.022);
+  const highlightOff = Math.max(1, size * 0.011);
+  const boldSpread = Math.max(0.65, size * 0.0075);
+
+  // 1. Engraved hairline drop-shadow echo
+  ctx.fillStyle = 'rgba(17, 17, 16, 0.24)';
+  ctx.fillText(text, drawX + shadowOff, y + shadowOff);
+
+  // 2. Subtle crisp white letterpress bevel separation
+  ctx.fillStyle = 'rgba(247, 246, 241, 0.78)';
+  ctx.fillText(text, drawX + highlightOff, y + highlightOff);
+
+  // 3. Multi-pass thick carbon black ink + fine stroke weight boost
+  ctx.fillStyle = INK_DARK;
+  ctx.strokeStyle = INK_DARK;
+  ctx.lineWidth = Math.max(0.8, size * 0.011);
+  ctx.lineJoin = 'round';
+  ctx.strokeText(text, drawX, y);
+  ctx.fillText(text, drawX - boldSpread, y);
+  ctx.fillText(text, drawX + boldSpread, y);
+  ctx.fillText(text, drawX, y - boldSpread * 0.65);
+  ctx.fillText(text, drawX, y + boldSpread * 0.65);
+  ctx.fillText(text, drawX, y);
+
+  // Optional flanking heraldic stars when centered with breathing room
+  if (withFlankingStars && align === 'center' && maxWidth - textWidth > 76) {
+    const starY = y + size * 0.56;
+    const starR = Math.min(13, Math.max(7, size * 0.085));
+    const offset = textWidth * 0.5 + starR * 2.2;
+    drawEightPointStar(ctx, drawX - offset, starY, starR, starR * 0.42);
+    drawEightPointStar(ctx, drawX + offset, starY, starR, starR * 0.42);
+  }
+
+  ctx.restore();
+  return { fontSize: size, textWidth };
+}
+
+/** Reverse-black dateline ribbon bar with crisp white typography and inner press threads */
+function drawDatelineRibbon(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  leftText: string,
+  centerText: string,
+  rightText: string,
+): void {
+  ctx.save();
+  ctx.fillStyle = INK_DARK;
+  ctx.fillRect(x, y, w, h);
+
+  // Delicate white hairline threads inset inside the black bar
+  ctx.fillStyle = 'rgba(247, 246, 241, 0.32)';
+  ctx.fillRect(x + 8, y + 4, w - 16, 1.2);
+  ctx.fillRect(x + 8, y + h - 5.2, w - 16, 1.2);
+
+  const midY = y + h * 0.5 + 1;
+  ctx.fillStyle = PAPER_WHITE;
+  ctx.textBaseline = 'middle';
+
+  ctx.font = `600 ${Math.round(h * 0.39)}px ${FONT_MONO}`;
+  ctx.textAlign = 'left';
+  ctx.fillText(leftText, x + 24, midY);
+
+  ctx.font = `700 ${Math.round(h * 0.5)}px ${FONT_CONDENSED}`;
+  ctx.textAlign = 'center';
+  ctx.fillText(centerText, x + w * 0.5, midY);
+
+  ctx.font = `600 ${Math.round(h * 0.39)}px ${FONT_MONO}`;
+  ctx.textAlign = 'right';
+  ctx.fillText(rightText, x + w - 24, midY);
+  ctx.restore();
+}
+
+// ============================================================================
+// TEXT WRAPPING & FITTING UTILITIES
+// ============================================================================
 
 function wrapText(
   ctx: CanvasRenderingContext2D,
@@ -197,6 +477,7 @@ function drawFittedSingleLine(
   maxFontSize: number,
   minFontSize: number,
   align: CanvasTextAlign = 'center',
+  boldStrokeRatio = 0,
 ): number {
   let size = maxFontSize;
   while (size > minFontSize) {
@@ -208,12 +489,20 @@ function drawFittedSingleLine(
   ctx.textAlign = align;
   ctx.textBaseline = 'top';
   const drawX = align === 'center' ? x + maxWidth * 0.5 : align === 'right' ? x + maxWidth : x;
+  if (boldStrokeRatio > 0) {
+    ctx.save();
+    ctx.strokeStyle = ctx.fillStyle;
+    ctx.lineWidth = Math.max(0.8, size * boldStrokeRatio);
+    ctx.lineJoin = 'round';
+    ctx.strokeText(text, drawX, y);
+    ctx.restore();
+  }
   ctx.fillText(text, drawX, y);
   return size;
 }
 
 // ============================================================================
-// HALFTONE ARCHIVAL ILLUSTRATION ENGINE
+// HIGH-CONTRAST DOUBLE-FRAMED HALFTONE ARCHIVAL ILLUSTRATION ENGINE
 // ============================================================================
 
 function renderHalftonePlate(
@@ -225,28 +514,46 @@ function renderHalftonePlate(
   dotPitch: number,
   paintGrayscale: (gCtx: CanvasRenderingContext2D, gw: number, gh: number) => void,
   paintInkOverlay?: (oCtx: CanvasRenderingContext2D, ox: number, oy: number, ow: number, oh: number) => void,
+  outerRuleWidth = 4.5,
+  matInset = 9,
 ): void {
-  if (w < 20 || h < 20) return;
+  if (w < 28 || h < 28) return;
 
   ctx.save();
-  // Warm aged photographic paper plate background
-  ctx.fillStyle = PLATE_BG;
+
+  // Crisp archival white inner mat
+  ctx.fillStyle = PAPER_WHITE;
   ctx.fillRect(x, y, w, h);
 
-  // Clip inside inner frame
-  const inset = 4;
+  // Heavy outer black editorial frame
+  ctx.strokeStyle = INK_DARK;
+  ctx.lineWidth = outerRuleWidth;
+  const halfOuter = outerRuleWidth * 0.5;
+  ctx.strokeRect(x + halfOuter, y + halfOuter, w - outerRuleWidth, h - outerRuleWidth);
+
+  // Inner halftone photo rect inside white mat
+  const inset = outerRuleWidth + matInset;
   const ix = x + inset;
   const iy = y + inset;
   const iw = w - inset * 2;
   const ih = h - inset * 2;
+  if (iw < 12 || ih < 12) {
+    ctx.restore();
+    return;
+  }
 
+  // Crisp archival newsprint photographic ground
+  ctx.fillStyle = PLATE_BG;
+  ctx.fillRect(ix, iy, iw, ih);
+
+  ctx.save();
   ctx.beginPath();
   ctx.rect(ix, iy, iw, ih);
   ctx.clip();
 
   // Sample grayscale source onto compact offscreen canvas
-  const sampleW = Math.max(48, Math.round(iw / Math.max(dotPitch * 0.8, 2)));
-  const sampleH = Math.max(32, Math.round(ih / Math.max(dotPitch * 0.8, 2)));
+  const sampleW = Math.max(56, Math.round(iw / Math.max(dotPitch * 0.78, 2)));
+  const sampleH = Math.max(36, Math.round(ih / Math.max(dotPitch * 0.78, 2)));
   const off = makeCanvas(sampleW, sampleH);
   off.ctx.fillStyle = '#ffffff';
   off.ctx.fillRect(0, 0, sampleW, sampleH);
@@ -254,10 +561,10 @@ function renderHalftonePlate(
 
   const imgData = off.ctx.getImageData(0, 0, sampleW, sampleH).data;
 
-  // Classic 1990s newspaper halftone dot screen (staggered 45-degree screen)
+  // High-contrast classic broadsheet halftone dot screen (staggered 45-degree screen)
   ctx.fillStyle = PAPER_COLORS.halftoneDark;
-  const rowStep = dotPitch * 0.88;
-  const maxR = dotPitch * 0.54;
+  const rowStep = dotPitch * 0.87;
+  const maxR = dotPitch * 0.56;
   let rowIndex = 0;
 
   for (let py = 0; py <= ih; py += rowStep) {
@@ -266,10 +573,12 @@ function renderHalftonePlate(
     for (let px = -xOffset; px <= iw; px += dotPitch) {
       const sx = Math.min(sampleW - 1, Math.max(0, Math.floor((px / iw) * sampleW)));
       const idx = (sy * sampleW + sx) * 4;
-      const lum = (imgData[idx] * 0.299 + imgData[idx + 1] * 0.587 + imgData[idx + 2] * 0.114) / 255;
+      const lumRaw = (imgData[idx] * 0.299 + imgData[idx + 1] * 0.587 + imgData[idx + 2] * 0.114) / 255;
+      // Gentle S-curve contrast boost for punchy newsprint photography on bright stock
+      const lum = Math.max(0, Math.min(1, (lumRaw - 0.5) * 1.18 + 0.5));
       const darkness = 1 - lum;
-      if (darkness > 0.06) {
-        const r = Math.pow(darkness, 0.82) * maxR;
+      if (darkness > 0.05) {
+        const r = Math.pow(darkness, 0.78) * maxR;
         ctx.beginPath();
         ctx.arc(ix + px, iy + py, r, 0, Math.PI * 2);
         ctx.fill();
@@ -283,88 +592,87 @@ function renderHalftonePlate(
     paintInkOverlay(ctx, ix, iy, iw, ih);
   }
 
-  // Subtle vintage edge vignette inside the photo plate
+  // Subtle archival darkroom edge vignette inside the photo plate
   const vig = ctx.createRadialGradient(
     ix + iw * 0.5,
     iy + ih * 0.5,
-    Math.min(iw, ih) * 0.28,
+    Math.min(iw, ih) * 0.3,
     ix + iw * 0.5,
     iy + ih * 0.5,
-    Math.max(iw, ih) * 0.72,
+    Math.max(iw, ih) * 0.74,
   );
-  vig.addColorStop(0, 'rgba(30, 24, 18, 0)');
-  vig.addColorStop(1, 'rgba(30, 24, 18, 0.24)');
+  vig.addColorStop(0, 'rgba(17, 17, 16, 0)');
+  vig.addColorStop(1, 'rgba(17, 17, 16, 0.26)');
   ctx.fillStyle = vig;
   ctx.fillRect(ix, iy, iw, ih);
   ctx.restore();
 
-  // Double hairline archival plate frame
+  // Crisp inner hairline border separating photo from white mat
   ctx.strokeStyle = INK_DARK;
-  ctx.lineWidth = 2.2;
-  ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
-  ctx.strokeStyle = 'rgba(26, 23, 20, 0.45)';
-  ctx.lineWidth = 1;
-  ctx.strokeRect(x + 5, y + 5, w - 10, h - 10);
+  ctx.lineWidth = 1.6;
+  ctx.strokeRect(ix + 0.8, iy + 0.8, iw - 1.6, ih - 1.6);
+
+  ctx.restore();
 }
 
 function drawWallSilhouettesScene(g: CanvasRenderingContext2D, w: number, h: number): void {
-  // Night sky gradient
+  // High-contrast dramatic night sky
   const sky = g.createLinearGradient(0, 0, 0, h);
-  sky.addColorStop(0, '#141414');
-  sky.addColorStop(0.58, '#4a4a4a');
-  sky.addColorStop(0.82, '#888888');
-  sky.addColorStop(1, '#1c1c1c');
+  sky.addColorStop(0, '#0e0e0e');
+  sky.addColorStop(0.54, '#444444');
+  sky.addColorStop(0.8, '#949494');
+  sky.addColorStop(1, '#161616');
   g.fillStyle = sky;
   g.fillRect(0, 0, w, h);
 
-  // Dramatic searchlight beams cutting across the night sky
+  // Dramatic searchlight beams slicing across Berlin night sky
   const drawBeam = (bx: number, topX: number, spread: number, alpha: number) => {
-    const grad = g.createLinearGradient(bx, h * 0.85, topX, 0);
+    const grad = g.createLinearGradient(bx, h * 0.84, topX, 0);
     grad.addColorStop(0, `rgba(255,255,255,${alpha})`);
     grad.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = grad;
     g.beginPath();
-    g.moveTo(bx - spread * 0.15, h * 0.82);
+    g.moveTo(bx - spread * 0.16, h * 0.82);
     g.lineTo(topX - spread, 0);
     g.lineTo(topX + spread, 0);
-    g.lineTo(bx + spread * 0.15, h * 0.82);
+    g.lineTo(bx + spread * 0.16, h * 0.82);
     g.closePath();
     g.fill();
   };
-  drawBeam(w * 0.18, w * 0.42, w * 0.16, 0.65);
-  drawBeam(w * 0.82, w * 0.56, w * 0.18, 0.6);
-  drawBeam(w * 0.5, w * 0.52, w * 0.12, 0.5);
+  drawBeam(w * 0.16, w * 0.42, w * 0.17, 0.78);
+  drawBeam(w * 0.84, w * 0.56, w * 0.19, 0.72);
+  drawBeam(w * 0.5, w * 0.51, w * 0.13, 0.62);
 
-  // Brandenburg Gate silhouette in background center
-  const gx = w * 0.34;
-  const gw = w * 0.32;
-  const gTop = h * 0.25;
-  const gBase = h * 0.68;
-  g.fillStyle = '#252525';
+  // Brandenburg Gate monumental silhouette in background center
+  const gx = w * 0.32;
+  const gw = w * 0.36;
+  const gTop = h * 0.23;
+  const gBase = h * 0.67;
+  g.fillStyle = '#1b1b1b';
   // Attic + entablature
-  g.fillRect(gx - gw * 0.04, gTop, gw * 1.08, h * 0.09);
-  g.fillRect(gx + gw * 0.18, gTop - h * 0.06, gw * 0.64, h * 0.06);
-  // Quadriga crest silhouette
+  g.fillRect(gx - gw * 0.05, gTop, gw * 1.1, h * 0.095);
+  g.fillRect(gx + gw * 0.17, gTop - h * 0.065, gw * 0.66, h * 0.065);
+  // Quadriga chariot crest silhouette
   g.beginPath();
-  g.arc(gx + gw * 0.5, gTop - h * 0.09, gw * 0.12, Math.PI, 0);
+  g.arc(gx + gw * 0.5, gTop - h * 0.095, gw * 0.125, Math.PI, 0);
   g.fill();
-  // 6 Doric columns
+  // 6 Doric columns with bright sky slices between them
   const cols = 6;
   for (let i = 0; i < cols; i++) {
     const cx = gx + (i / (cols - 1)) * (gw - gw * 0.09);
-    g.fillRect(cx, gTop + h * 0.08, gw * 0.085, gBase - (gTop + h * 0.08));
+    g.fillRect(cx, gTop + h * 0.085, gw * 0.085, gBase - (gTop + h * 0.085));
   }
 
   // Concrete Berlin Wall parapet across foreground
-  const wallY = h * 0.66;
-  g.fillStyle = '#333333';
+  const wallY = h * 0.65;
+  g.fillStyle = '#2a2a2a';
   g.fillRect(0, wallY, w, h - wallY);
-  // Rounded concrete pipe cap along top of wall
-  g.fillStyle = '#5c5c5c';
-  g.fillRect(0, wallY - h * 0.025, w, h * 0.035);
+  // Rounded concrete pipe cap catching floodlight
+  g.fillStyle = '#6e6e6e';
+  g.fillRect(0, wallY - h * 0.028, w, h * 0.038);
   // Wall panel vertical seams
-  g.strokeStyle = '#1b1b1b';
-  g.lineWidth = Math.max(1, w * 0.004);
+  g.strokeStyle = '#121212';
+  g.lineWidth = Math.max(1.2, w * 0.0045);
   for (let px = w * 0.08; px < w; px += w * 0.12) {
     g.beginPath();
     g.moveTo(px, wallY);
@@ -372,82 +680,77 @@ function drawWallSilhouettesScene(g: CanvasRenderingContext2D, w: number, h: num
     g.stroke();
   }
 
-  // Silhouettes of jubilant Berliners standing & waving atop the wall
-  g.fillStyle = '#0c0c0c';
-  const figures = [0.09, 0.15, 0.21, 0.28, 0.36, 0.43, 0.51, 0.58, 0.66, 0.74, 0.81, 0.89];
+  // Silhouettes of jubilant Berliners standing & cheering atop the Wall
+  g.fillStyle = '#080808';
+  const figures = [0.08, 0.14, 0.21, 0.28, 0.35, 0.43, 0.51, 0.58, 0.66, 0.74, 0.82, 0.9];
   figures.forEach((fx, i) => {
     const x = fx * w;
-    const figH = h * (0.14 + (i % 3) * 0.028);
-    const torsoW = w * 0.026;
+    const figH = h * (0.15 + (i % 3) * 0.03);
+    const torsoW = w * 0.028;
     const baseY = wallY - h * 0.015;
-    // Torso
-    g.fillRect(x - torsoW * 0.5, baseY - figH * 0.72, torsoW, figH * 0.74);
-    // Head
+    g.fillRect(x - torsoW * 0.5, baseY - figH * 0.72, torsoW, figH * 0.75);
     g.beginPath();
-    g.arc(x, baseY - figH * 0.82, torsoW * 0.42, 0, Math.PI * 2);
+    g.arc(x, baseY - figH * 0.83, torsoW * 0.44, 0, Math.PI * 2);
     g.fill();
-    // Raised arms
-    g.lineWidth = Math.max(1.2, torsoW * 0.34);
-    g.strokeStyle = '#0c0c0c';
+    g.lineWidth = Math.max(1.4, torsoW * 0.35);
+    g.strokeStyle = '#080808';
     g.beginPath();
     g.moveTo(x - torsoW * 0.4, baseY - figH * 0.62);
-    g.lineTo(x - torsoW * 1.15, baseY - figH * (i % 2 === 0 ? 1.05 : 0.9));
+    g.lineTo(x - torsoW * 1.2, baseY - figH * (i % 2 === 0 ? 1.08 : 0.92));
     g.moveTo(x + torsoW * 0.4, baseY - figH * 0.62);
-    g.lineTo(x + torsoW * 1.15, baseY - figH * (i % 2 === 1 ? 1.08 : 0.88));
+    g.lineTo(x + torsoW * 1.2, baseY - figH * (i % 2 === 1 ? 1.1 : 0.88));
     g.stroke();
   });
 
-  // Glowing sparklers / camera flashes
-  g.fillStyle = '#ffffff';
+  // Glowing sparklers & camera flash bursts
   for (const [sx, sy] of [
-    [0.22, 0.46],
-    [0.44, 0.43],
-    [0.67, 0.47],
-    [0.83, 0.49],
+    [0.21, 0.45],
+    [0.44, 0.42],
+    [0.67, 0.46],
+    [0.84, 0.48],
   ]) {
-    const r = Math.max(2, w * 0.014);
-    const fl = g.createRadialGradient(sx * w, sy * h, 0, sx * w, sy * h, r * 3);
-    fl.addColorStop(0, 'rgba(255,255,255,0.95)');
+    const r = Math.max(2.5, w * 0.016);
+    const fl = g.createRadialGradient(sx * w, sy * h, 0, sx * w, sy * h, r * 3.4);
+    fl.addColorStop(0, 'rgba(255,255,255,0.98)');
     fl.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = fl;
     g.beginPath();
-    g.arc(sx * w, sy * h, r * 3, 0, Math.PI * 2);
+    g.arc(sx * w, sy * h, r * 3.4, 0, Math.PI * 2);
     g.fill();
   }
 }
 
 function drawPressCameraScene(g: CanvasRenderingContext2D, w: number, h: number): void {
-  // Dim press hall backdrop
   const bg = g.createLinearGradient(0, 0, 0, h);
-  bg.addColorStop(0, '#2c2c2c');
-  bg.addColorStop(0.6, '#6e6e6e');
-  bg.addColorStop(1, '#262626');
+  bg.addColorStop(0, '#222222');
+  bg.addColorStop(0.58, '#6e6e6e');
+  bg.addColorStop(1, '#1e1e1e');
   g.fillStyle = bg;
   g.fillRect(0, 0, w, h);
 
-  // Bright camera flash burst upper right
-  const flash = g.createRadialGradient(w * 0.72, h * 0.28, 0, w * 0.72, h * 0.28, w * 0.42);
-  flash.addColorStop(0, 'rgba(255,255,255,0.98)');
-  flash.addColorStop(0.35, 'rgba(240,240,240,0.55)');
+  // Camera flash burst upper right
+  const flash = g.createRadialGradient(w * 0.72, h * 0.28, 0, w * 0.72, h * 0.28, w * 0.44);
+  flash.addColorStop(0, 'rgba(255,255,255,1)');
+  flash.addColorStop(0.38, 'rgba(242,242,242,0.58)');
   flash.addColorStop(1, 'rgba(255,255,255,0)');
   g.fillStyle = flash;
   g.fillRect(0, 0, w, h);
 
-  // Press conference table & dossier papers
-  g.fillStyle = '#383838';
-  g.fillRect(0, h * 0.68, w, h * 0.32);
-  g.fillStyle = '#dcdcdc';
+  // Press conference table & handwritten decree memo
+  g.fillStyle = '#303030';
+  g.fillRect(0, h * 0.67, w, h * 0.33);
+  g.fillStyle = '#efefef';
   g.beginPath();
-  g.moveTo(w * 0.24, h * 0.76);
-  g.lineTo(w * 0.56, h * 0.72);
+  g.moveTo(w * 0.24, h * 0.75);
+  g.lineTo(w * 0.56, h * 0.71);
   g.lineTo(w * 0.62, h * 0.88);
   g.lineTo(w * 0.28, h * 0.92);
   g.closePath();
   g.fill();
 
-  // Cluster of 1989 broadcast microphones on desk
-  g.strokeStyle = '#111111';
-  g.fillStyle = '#111111';
+  // Broadcast microphones on desk
+  g.strokeStyle = '#0c0c0c';
+  g.fillStyle = '#0c0c0c';
   for (const [mx, angle] of [
     [0.34, -0.35],
     [0.44, -0.1],
@@ -456,98 +759,92 @@ function drawPressCameraScene(g: CanvasRenderingContext2D, w: number, h: number)
   ]) {
     const bx = mx * w;
     const by = h * 0.84;
-    const tx = bx + Math.sin(angle) * h * 0.28;
-    const ty = by - Math.cos(angle) * h * 0.28;
-    g.lineWidth = Math.max(1.5, w * 0.012);
+    const tx = bx + Math.sin(angle) * h * 0.29;
+    const ty = by - Math.cos(angle) * h * 0.29;
+    g.lineWidth = Math.max(1.6, w * 0.013);
     g.beginPath();
     g.moveTo(bx, by);
     g.lineTo(tx, ty);
     g.stroke();
     g.beginPath();
-    g.ellipse(tx, ty, w * 0.022, h * 0.045, angle, 0, Math.PI * 2);
+    g.ellipse(tx, ty, w * 0.024, h * 0.048, angle, 0, Math.PI * 2);
     g.fill();
   }
 
-  // Vintage SLR camera body & lens silhouette on left foreground
-  g.fillStyle = '#161616';
+  // Vintage SLR press camera silhouette on left
+  g.fillStyle = '#111111';
   g.fillRect(w * 0.08, h * 0.34, w * 0.26, h * 0.24);
   g.fillRect(w * 0.15, h * 0.28, w * 0.11, h * 0.07);
-  g.fillStyle = '#8d8d8d';
+  g.fillStyle = '#9c9c9c';
   g.beginPath();
   g.arc(w * 0.21, h * 0.46, h * 0.095, 0, Math.PI * 2);
   g.fill();
-  g.fillStyle = '#181818';
+  g.fillStyle = '#121212';
   g.beginPath();
   g.arc(w * 0.21, h * 0.46, h * 0.06, 0, Math.PI * 2);
   g.fill();
 }
 
 function drawCrowdCelebrationScene(g: CanvasRenderingContext2D, w: number, h: number): void {
-  // Dramatic night sky with celebratory light cones
   const sky = g.createLinearGradient(0, 0, 0, h);
-  sky.addColorStop(0, '#181818');
-  sky.addColorStop(0.55, '#585858');
-  sky.addColorStop(1, '#202020');
+  sky.addColorStop(0, '#121212');
+  sky.addColorStop(0.55, '#5a5a5a');
+  sky.addColorStop(1, '#1a1a1a');
   g.fillStyle = sky;
   g.fillRect(0, 0, w, h);
 
-  // Spotlights
   for (const [sx, tx] of [
     [0.12, 0.32],
     [0.5, 0.48],
     [0.88, 0.66],
   ]) {
     const grad = g.createLinearGradient(sx * w, h, tx * w, 0);
-    grad.addColorStop(0, 'rgba(255,255,255,0.6)');
+    grad.addColorStop(0, 'rgba(255,255,255,0.72)');
     grad.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = grad;
     g.beginPath();
     g.moveTo(sx * w - w * 0.03, h);
-    g.lineTo(tx * w - w * 0.14, 0);
-    g.lineTo(tx * w + w * 0.14, 0);
+    g.lineTo(tx * w - w * 0.15, 0);
+    g.lineTo(tx * w + w * 0.15, 0);
     g.lineTo(sx * w + w * 0.03, h);
     g.closePath();
     g.fill();
   }
 
-  // Wall crest curving slightly across the frame
-  g.fillStyle = '#383838';
+  g.fillStyle = '#323232';
   g.fillRect(0, h * 0.64, w, h * 0.36);
-  g.fillStyle = '#757575';
-  g.fillRect(0, h * 0.62, w, h * 0.04);
+  g.fillStyle = '#828282';
+  g.fillRect(0, h * 0.62, w, h * 0.042);
 
-  // Dense celebrating crowd linked arm-in-arm along the crest
-  g.fillStyle = '#0e0e0e';
+  g.fillStyle = '#090909';
   const count = 18;
   for (let i = 0; i < count; i++) {
     const fx = (0.04 + (i / (count - 1)) * 0.92) * w;
-    const fh = h * (0.19 + ((i * 7) % 4) * 0.025);
-    const fw = w * 0.026;
+    const fh = h * (0.2 + ((i * 7) % 4) * 0.025);
+    const fw = w * 0.028;
     const baseY = h * 0.63;
     g.fillRect(fx - fw * 0.5, baseY - fh * 0.72, fw, fh * 0.75);
     g.beginPath();
-    g.arc(fx, baseY - fh * 0.84, fw * 0.46, 0, Math.PI * 2);
+    g.arc(fx, baseY - fh * 0.84, fw * 0.47, 0, Math.PI * 2);
     g.fill();
-    // Raised hammer / champagne bottle / waving arms
-    g.strokeStyle = '#0e0e0e';
-    g.lineWidth = Math.max(1.2, fw * 0.32);
+    g.strokeStyle = '#090909';
+    g.lineWidth = Math.max(1.3, fw * 0.33);
     g.beginPath();
     g.moveTo(fx, baseY - fh * 0.58);
-    g.lineTo(fx + (i % 2 === 0 ? -fw : fw), baseY - fh * 1.12);
+    g.lineTo(fx + (i % 2 === 0 ? -fw : fw), baseY - fh * 1.13);
     g.stroke();
   }
 
-  // Headlight glow & sparklers
   for (const [lx, ly, lr] of [
     [0.18, 0.82, 0.09],
     [0.25, 0.82, 0.08],
     [0.76, 0.83, 0.09],
-    [0.34, 0.36, 0.06],
-    [0.62, 0.33, 0.07],
+    [0.34, 0.35, 0.065],
+    [0.62, 0.32, 0.075],
   ]) {
     const rad = lr * w;
     const gl = g.createRadialGradient(lx * w, ly * h, 0, lx * w, ly * h, rad);
-    gl.addColorStop(0, 'rgba(255,255,255,0.92)');
+    gl.addColorStop(0, 'rgba(255,255,255,0.96)');
     gl.addColorStop(1, 'rgba(255,255,255,0)');
     g.fillStyle = gl;
     g.beginPath();
@@ -572,21 +869,19 @@ function drawTimelineStripPlate(
     5,
     (g, gw, gh) => {
       const bg = g.createLinearGradient(0, 0, gw, 0);
-      bg.addColorStop(0, '#c8c8c8');
-      bg.addColorStop(0.5, '#ededed');
-      bg.addColorStop(1, '#c4c4c4');
+      bg.addColorStop(0, '#d2d2d2');
+      bg.addColorStop(0.5, '#f2f2f2');
+      bg.addColorStop(1, '#cecece');
       g.fillStyle = bg;
       g.fillRect(0, 0, gw, gh);
-      // Subtle top/bottom archival tone bands
-      g.fillStyle = '#999999';
-      g.fillRect(0, 0, gw, gh * 0.14);
-      g.fillRect(0, gh * 0.86, gw, gh * 0.14);
+      g.fillStyle = '#a8a8a8';
+      g.fillRect(0, 0, gw, gh * 0.13);
+      g.fillRect(0, gh * 0.87, gw, gh * 0.13);
     },
     (o, ox, oy, ow, oh) => {
       const lineY = oy + oh * 0.5;
-      // Double timeline axis
       o.strokeStyle = INK_DARK;
-      o.lineWidth = 3;
+      o.lineWidth = 4;
       o.beginPath();
       o.moveTo(ox + ow * 0.05, lineY);
       o.lineTo(ox + ow * 0.95, lineY);
@@ -600,37 +895,36 @@ function drawTimelineStripPlate(
         { t: 0.91, year: 'NOV 9, 1989', label: 'GATES OPEN' },
       ];
 
-      const fontScale = Math.max(0.75, ow / 1400);
+      const fontScale = Math.max(0.85, ow / 1380);
       milestones.forEach((m, idx) => {
         const mx = ox + ow * m.t;
-        const r = Math.max(7, 11 * fontScale);
-        // Outer ring
-        o.fillStyle = PLATE_BG;
+        const r = Math.max(8, 12.5 * fontScale);
+        o.fillStyle = PAPER_WHITE;
         o.strokeStyle = INK_DARK;
-        o.lineWidth = 3;
+        o.lineWidth = 3.5;
         o.beginPath();
         o.arc(mx, lineY, r, 0, Math.PI * 2);
         o.fill();
         o.stroke();
-        // Solid center dot (larger on 1989 climax)
+
         o.fillStyle = INK_DARK;
         o.beginPath();
-        o.arc(mx, lineY, idx === milestones.length - 1 ? r * 0.65 : r * 0.45, 0, Math.PI * 2);
+        o.arc(mx, lineY, idx === milestones.length - 1 ? r * 0.68 : r * 0.45, 0, Math.PI * 2);
         o.fill();
 
-        // Year above
         o.fillStyle = INK_DARK;
-        o.font = `700 ${Math.round(22 * fontScale)}px ${FONT_CONDENSED}`;
+        o.font = `700 ${Math.round(25 * fontScale)}px ${FONT_CONDENSED}`;
         o.textAlign = 'center';
         o.textBaseline = 'bottom';
-        o.fillText(m.year, mx, lineY - r - 8);
+        o.fillText(m.year, mx, lineY - r - 9);
 
-        // Label below
-        o.font = `600 ${Math.round(16 * fontScale)}px ${FONT_MONO}`;
+        o.font = `600 ${Math.round(18 * fontScale)}px ${FONT_MONO}`;
         o.textBaseline = 'top';
-        o.fillText(m.label, mx, lineY + r + 8);
+        o.fillText(m.label, mx, lineY + r + 9);
       });
     },
+    4,
+    7,
   );
 }
 
@@ -649,11 +943,9 @@ function drawEuropeMapPlate(
     h,
     5,
     (g, gw, gh) => {
-      // Sea tones (darker halftone)
-      g.fillStyle = '#929292';
+      g.fillStyle = '#909090';
       g.fillRect(0, 0, gw, gh);
-      // Stylized Central & Eastern Europe landmass (lighter)
-      g.fillStyle = '#e8e8e8';
+      g.fillStyle = '#ededed';
       g.beginPath();
       g.moveTo(gw * 0.04, gh * 0.28);
       g.lineTo(gw * 0.24, gh * 0.22);
@@ -670,8 +962,7 @@ function drawEuropeMapPlate(
       g.closePath();
       g.fill();
 
-      // Subtle darker shade for former Eastern Bloc side
-      g.fillStyle = '#c8c8c8';
+      g.fillStyle = '#cccccc';
       g.beginPath();
       g.moveTo(gw * 0.46, gh * 0.16);
       g.lineTo(gw * 0.98, gh * 0.14);
@@ -683,10 +974,9 @@ function drawEuropeMapPlate(
       g.fill();
     },
     (o, ox, oy, ow, oh) => {
-      const sc = Math.max(0.65, ow / 760);
+      const sc = Math.max(0.72, ow / 740);
 
-      // Subtle latitude/longitude graticule
-      o.strokeStyle = 'rgba(26, 23, 20, 0.22)';
+      o.strokeStyle = 'rgba(17, 17, 16, 0.22)';
       o.lineWidth = 1;
       for (let i = 1; i <= 4; i++) {
         o.beginPath();
@@ -701,10 +991,10 @@ function drawEuropeMapPlate(
         o.stroke();
       }
 
-      // Breaking Iron Curtain dashed line (Baltic to Adriatic)
+      // Dashed Iron Curtain line
       o.save();
       o.strokeStyle = INK_DARK;
-      o.lineWidth = Math.max(2.5, 4 * sc);
+      o.lineWidth = Math.max(3, 4.5 * sc);
       o.setLineDash([12 * sc, 8 * sc]);
       o.beginPath();
       o.moveTo(ox + ow * 0.44, oy + oh * 0.18);
@@ -719,14 +1009,13 @@ function drawEuropeMapPlate(
       o.stroke();
       o.restore();
 
-      // Key European cities
       const cities = [
         { name: 'BERLIN', cx: 0.46, cy: 0.34, primary: true },
         { name: 'WARSAW', cx: 0.72, cy: 0.36, primary: false },
         { name: 'PRAGUE', cx: 0.53, cy: 0.54, primary: false },
         { name: 'VIENNA', cx: 0.58, cy: 0.68, primary: false },
         { name: 'BUDAPEST', cx: 0.72, cy: 0.74, primary: false },
-        { name: 'BONN', cx: 0.25, cy: 0.44, primary: false },
+        { name: 'BONN', cx: 0.24, cy: 0.44, primary: false },
       ];
 
       cities.forEach((c) => {
@@ -734,43 +1023,44 @@ function drawEuropeMapPlate(
         const py = oy + oh * c.cy;
         o.fillStyle = INK_DARK;
         o.beginPath();
-        o.arc(px, py, (c.primary ? 6.5 : 4.2) * sc, 0, Math.PI * 2);
+        o.arc(px, py, (c.primary ? 7 : 4.6) * sc, 0, Math.PI * 2);
         o.fill();
         if (c.primary) {
           o.strokeStyle = INK_DARK;
-          o.lineWidth = 2;
+          o.lineWidth = 2.4;
           o.beginPath();
-          o.arc(px, py, 11 * sc, 0, Math.PI * 2);
+          o.arc(px, py, 12 * sc, 0, Math.PI * 2);
           o.stroke();
         }
-        o.font = `${c.primary ? 700 : 600} ${Math.round((c.primary ? 20 : 15) * sc)}px ${FONT_CONDENSED}`;
+        o.font = `${c.primary ? 700 : 600} ${Math.round((c.primary ? 22 : 17) * sc)}px ${FONT_CONDENSED}`;
         o.textAlign = 'left';
         o.textBaseline = 'middle';
-        o.fillText(c.name, px + 10 * sc, py);
+        o.fillText(c.name, px + 11 * sc, py);
       });
 
-      // Sea labels & compass
-      o.font = `italic 600 ${Math.round(14 * sc)}px ${FONT_BODY}`;
+      o.font = `italic 600 ${Math.round(15 * sc)}px ${FONT_BODY}`;
       o.fillStyle = INK_MUTED;
       o.fillText('BALTIC SEA', ox + ow * 0.52, oy + oh * 0.11);
-      o.fillText('ADRIATIC', ox + ow * 0.34, oy + oh * 0.9);
+      o.fillText('ADRIATIC', ox + ow * 0.33, oy + oh * 0.9);
 
-      // Legend box bottom-left
+      // Crisp archival white legend box
       const lx = ox + 12;
-      const ly = oy + oh - Math.round(44 * sc);
-      const lw = Math.round(190 * sc);
-      const lh = Math.round(32 * sc);
-      o.fillStyle = 'rgba(235, 224, 198, 0.9)';
+      const ly = oy + oh - Math.round(46 * sc);
+      const lw = Math.round(204 * sc);
+      const lh = Math.round(34 * sc);
+      o.fillStyle = 'rgba(247, 246, 241, 0.94)';
       o.fillRect(lx, ly, lw, lh);
       o.strokeStyle = INK_DARK;
-      o.lineWidth = 1.5;
+      o.lineWidth = 1.8;
       o.strokeRect(lx, ly, lw, lh);
       o.fillStyle = INK_DARK;
-      o.font = `600 ${Math.round(12 * sc)}px ${FONT_MONO}`;
+      o.font = `600 ${Math.round(13.5 * sc)}px ${FONT_MONO}`;
       o.textAlign = 'left';
       o.textBaseline = 'middle';
-      o.fillText('--- IRON CURTAIN', lx + 8 * sc, ly + lh * 0.5);
+      o.fillText('--- IRON CURTAIN', lx + 9 * sc, ly + lh * 0.5);
     },
+    4,
+    7,
   );
 }
 
@@ -789,10 +1079,9 @@ function drawCheckpointMapPlate(
     h,
     5,
     (g, gw, gh) => {
-      // West Berlin lighter tone, East Berlin slightly darker tone
-      g.fillStyle = '#e6e6e6';
+      g.fillStyle = '#ededed';
       g.fillRect(0, 0, gw, gh);
-      g.fillStyle = '#c4c4c4';
+      g.fillStyle = '#c8c8c8';
       g.beginPath();
       g.moveTo(gw * 0.54, 0);
       g.lineTo(gw, 0);
@@ -803,10 +1092,10 @@ function drawCheckpointMapPlate(
       g.fill();
     },
     (o, ox, oy, ow, oh) => {
-      const sc = Math.max(0.65, ow / 760);
+      const sc = Math.max(0.72, ow / 740);
 
-      // River Spree winding horizontally across Berlin
-      o.strokeStyle = 'rgba(42, 38, 32, 0.35)';
+      // River Spree
+      o.strokeStyle = 'rgba(26, 25, 23, 0.32)';
       o.lineWidth = Math.max(4, 9 * sc);
       o.beginPath();
       o.moveTo(ox, oy + oh * 0.58);
@@ -820,9 +1109,9 @@ function drawCheckpointMapPlate(
       );
       o.stroke();
 
-      // The Berlin Wall boundary line (bold double-track line)
+      // Berlin Wall boundary line
       o.strokeStyle = INK_DARK;
-      o.lineWidth = Math.max(3, 5 * sc);
+      o.lineWidth = Math.max(3.5, 5.5 * sc);
       o.beginPath();
       o.moveTo(ox + ow * 0.54, oy);
       o.bezierCurveTo(
@@ -835,39 +1124,40 @@ function drawCheckpointMapPlate(
       );
       o.stroke();
 
-      // Sector labels
-      o.fillStyle = 'rgba(26, 23, 20, 0.55)';
-      o.font = `700 ${Math.round(18 * sc)}px ${FONT_CONDENSED}`;
+      // Sector headers
+      o.fillStyle = 'rgba(17, 17, 16, 0.62)';
+      o.font = `700 ${Math.round(20 * sc)}px ${FONT_CONDENSED}`;
       o.textAlign = 'center';
       o.textBaseline = 'middle';
-      o.fillText('WEST BERLIN', ox + ow * 0.22, oy + oh * 0.2);
-      o.fillText('EAST BERLIN', ox + ow * 0.78, oy + oh * 0.2);
+      o.fillText('WEST BERLIN', ox + ow * 0.21, oy + oh * 0.18);
+      o.fillText('EAST BERLIN', ox + ow * 0.79, oy + oh * 0.18);
 
-      // Historic crossing points
       const crossings = [
         { name: 'BORNHOLMER STR.', cx: 0.56, cy: 0.18, align: 'right' as const },
         { name: 'INVALIDENSTR.', cx: 0.55, cy: 0.4, align: 'left' as const },
         { name: 'BRANDENBURG GATE', cx: 0.51, cy: 0.56, align: 'right' as const },
-        { name: 'CHECKPOINT CHARLIE', cx: 0.48, cy: 0.78, align: 'left' as const },
+        { name: 'CHECKPOINT CHARLIE', cx: 0.48, cy: 0.79, align: 'left' as const },
       ];
 
       crossings.forEach((pt) => {
         const px = ox + ow * pt.cx;
         const py = oy + oh * pt.cy;
-        o.fillStyle = PLATE_BG;
+        o.fillStyle = PAPER_WHITE;
         o.strokeStyle = INK_DARK;
-        o.lineWidth = 2.4;
-        o.fillRect(px - 6 * sc, py - 6 * sc, 12 * sc, 12 * sc);
-        o.strokeRect(px - 6 * sc, py - 6 * sc, 12 * sc, 12 * sc);
+        o.lineWidth = 2.6;
+        o.fillRect(px - 6.5 * sc, py - 6.5 * sc, 13 * sc, 13 * sc);
+        o.strokeRect(px - 6.5 * sc, py - 6.5 * sc, 13 * sc, 13 * sc);
 
         o.fillStyle = INK_DARK;
-        o.font = `700 ${Math.round(14 * sc)}px ${FONT_MONO}`;
+        o.font = `600 ${Math.round(15 * sc)}px ${FONT_MONO}`;
         o.textAlign = pt.align;
         o.textBaseline = 'middle';
         const dx = pt.align === 'left' ? 12 * sc : -12 * sc;
         o.fillText(pt.name, px + dx, py);
       });
     },
+    4,
+    7,
   );
 }
 
@@ -879,10 +1169,23 @@ function drawIllustration(
   w: number,
   h: number,
   dotPitch = 6,
+  outerRuleWidth = 4,
+  matInset = 7,
 ): void {
   switch (type) {
     case 'wall-silhouettes':
-      renderHalftonePlate(ctx, x, y, w, h, dotPitch, drawWallSilhouettesScene);
+      renderHalftonePlate(
+        ctx,
+        x,
+        y,
+        w,
+        h,
+        dotPitch,
+        drawWallSilhouettesScene,
+        undefined,
+        outerRuleWidth,
+        matInset,
+      );
       break;
     case 'press-camera':
       renderHalftonePlate(
@@ -894,25 +1197,38 @@ function drawIllustration(
         dotPitch,
         drawPressCameraScene,
         (o, ox, oy, ow, oh) => {
-          const sc = Math.max(0.65, ow / 560);
-          o.fillStyle = 'rgba(235, 224, 198, 0.92)';
-          o.fillRect(ox + ow * 0.54, oy + oh * 0.78, ow * 0.4, oh * 0.16);
+          const sc = Math.max(0.7, ow / 540);
+          o.fillStyle = 'rgba(247, 246, 241, 0.95)';
+          o.fillRect(ox + ow * 0.51, oy + oh * 0.77, ow * 0.44, oh * 0.17);
           o.strokeStyle = INK_DARK;
-          o.lineWidth = 1.5;
-          o.strokeRect(ox + ow * 0.54, oy + oh * 0.78, ow * 0.4, oh * 0.16);
+          o.lineWidth = 1.8;
+          o.strokeRect(ox + ow * 0.51, oy + oh * 0.77, ow * 0.44, oh * 0.17);
           o.fillStyle = INK_DARK;
-          o.font = `700 ${Math.round(14 * sc)}px ${FONT_MONO}`;
+          o.font = `600 ${Math.round(15 * sc)}px ${FONT_MONO}`;
           o.textAlign = 'center';
           o.textBaseline = 'middle';
-          o.fillText('LIVE · MOHRENSTR.', ox + ow * 0.74, oy + oh * 0.86);
+          o.fillText('LIVE · MOHRENSTR.', ox + ow * 0.73, oy + oh * 0.855);
         },
+        outerRuleWidth,
+        matInset,
       );
       break;
     case 'timeline-strip':
       drawTimelineStripPlate(ctx, x, y, w, h);
       break;
     case 'crowd-celebration':
-      renderHalftonePlate(ctx, x, y, w, h, dotPitch, drawCrowdCelebrationScene);
+      renderHalftonePlate(
+        ctx,
+        x,
+        y,
+        w,
+        h,
+        dotPitch,
+        drawCrowdCelebrationScene,
+        undefined,
+        outerRuleWidth,
+        matInset,
+      );
       break;
     case 'europe-map':
       drawEuropeMapPlate(ctx, x, y, w, h);
@@ -924,7 +1240,7 @@ function drawIllustration(
 }
 
 // ============================================================================
-// MULTI-COLUMN NEWSPAPER COPY ENGINE (WITH DROP CAP & BODY MASKING)
+// AUTO-FIT MULTI-COLUMN NEWSPAPER COPY ENGINE (3-LINE DROP CAP + BODY MASK)
 // ============================================================================
 
 interface FlowLine {
@@ -934,74 +1250,100 @@ interface FlowLine {
   gapAfter: number;
 }
 
-function drawBodyColumns(
+interface BodyColumnsOptions {
+  minFontSize?: number;
+  pullQuote?: string;
+  bottomRightClear?: number;
+  dropCapLines?: number;
+  colGap?: number;
+  allowOverflow?: boolean;
+}
+
+interface ColumnLayoutAttempt {
+  fontSize: number;
+  lineH: number;
+  colW: number;
+  colGap: number;
+  dropCapChar: string | null;
+  dropCapSize: number;
+  dropCapW: number;
+  dropCapLines: number;
+  quoteLines: string[];
+  quoteFontSize: number;
+  quoteLineH: number;
+  quoteBoxH: number;
+  columns: FlowLine[][];
+  fitsAll: boolean;
+}
+
+function layoutBodyColumns(
   ctx: CanvasRenderingContext2D,
-  mask: MaskRecorder | null,
-  lead: string,
-  paragraphs: string[],
-  x: number,
-  y: number,
+  allParas: string[],
   w: number,
   h: number,
   colCount: number,
   fontSize: number,
-  pullQuote?: string,
-): void {
-  if (h < 30 || w < 40) return;
-
-  const colGap = 24;
+  colGap: number,
+  pullQuote: string | undefined,
+  bottomRightClear: number,
+  requestedDropCapLines: number,
+): ColumnLayoutAttempt {
   const colW = (w - colGap * (colCount - 1)) / colCount;
   const lineH = Math.round(fontSize * 1.34);
-  const paraGap = Math.round(lineH * 0.42);
+  const paraGap = Math.round(lineH * 0.38);
 
-  // Draw vertical hairline column dividers
-  for (let c = 1; c < colCount; c++) {
-    const divX = x + c * colW + (c - 0.5) * colGap;
-    drawHairline(ctx, divX, y + 4, divX, y + h - 4, 1.2, 'rgba(41, 36, 30, 0.35)');
-  }
-
-  // Reserve pull-quote box at bottom of last column if provided and space allows
+  // Pull-quote box sizing (sits at bottom of rightmost column ABOVE bottomRightClear)
   let quoteBoxH = 0;
   let quoteLines: string[] = [];
-  const quoteFontSize = Math.round(fontSize * 1.06);
-  const quoteLineH = Math.round(quoteFontSize * 1.32);
+  const quoteFontSize = Math.min(36, Math.max(24, Math.round(fontSize * 0.96)));
+  const quoteLineH = Math.round(quoteFontSize * 1.28);
 
-  if (pullQuote && h > 160) {
+  if (pullQuote && h - bottomRightClear > 190) {
     ctx.font = `italic 700 ${quoteFontSize}px ${FONT_HEADLINE}`;
-    quoteLines = wrapText(ctx, pullQuote, colW - 24);
-    quoteBoxH = Math.min(h * 0.42, quoteLines.length * quoteLineH + 28);
+    quoteLines = wrapText(ctx, pullQuote, colW - 28);
+    const naturalQuoteH = quoteLines.length * quoteLineH + 30;
+    const maxQuoteH = Math.max(0, (h - bottomRightClear) * 0.42);
+    if (naturalQuoteH <= maxQuoteH) {
+      quoteBoxH = naturalQuoteH;
+    } else if (maxQuoteH > quoteLineH * 2 + 24) {
+      const allowedLines = Math.max(2, Math.floor((maxQuoteH - 28) / quoteLineH));
+      quoteLines = quoteLines.slice(0, allowedLines);
+      quoteBoxH = quoteLines.length * quoteLineH + 28;
+    }
   }
 
-  // Available height per column (rightmost column accounts for pull-quote box)
+  // Available height per column
   const colAvailH: number[] = [];
   let totalAvailH = 0;
   for (let c = 0; c < colCount; c++) {
-    const avail = c === colCount - 1 && quoteBoxH > 0 ? Math.max(0, h - quoteBoxH - 12) : h;
+    let avail = h;
+    if (c === colCount - 1) {
+      avail = Math.max(0, h - bottomRightClear - (quoteBoxH > 0 ? quoteBoxH + 14 : 0));
+    }
     colAvailH.push(avail);
     totalAvailH += avail;
   }
 
-  // Pre-wrap all paragraphs into FlowLines so we can balance evenly across columns
-  const allParas = [lead, ...paragraphs].map((p) => p.trim()).filter(Boolean);
-  const flowLines: FlowLine[] = [];
-
+  // Drop cap (3-line Playfair Display 900 when column height allows, fallback to 2-line)
   let dropCapChar: string | null = null;
   let dropCapSize = 0;
   let dropCapW = 0;
   let dropCapIndent = 0;
   let dropCapLines = 0;
 
-  if (allParas.length > 0 && colAvailH[0] >= lineH * 2.5) {
+  if (allParas.length > 0 && colAvailH[0] >= lineH * 2.8) {
+    dropCapLines = colAvailH[0] >= lineH * 4.5 ? requestedDropCapLines : 2;
     dropCapChar = allParas[0].charAt(0);
-    dropCapSize = Math.round(lineH * 2.15);
+    dropCapSize = Math.round(lineH * (dropCapLines === 3 ? 3.15 : 2.18));
     ctx.save();
     ctx.font = `900 ${dropCapSize}px ${FONT_HEADLINE}`;
     dropCapW = ctx.measureText(dropCapChar).width;
     ctx.restore();
-    dropCapIndent = dropCapW + 10;
-    dropCapLines = 2;
+    dropCapIndent = dropCapW + 13;
   }
 
+  // Wrap all paragraphs into FlowLines
+  const flowLines: FlowLine[] = [];
   for (let pIdx = 0; pIdx < allParas.length; pIdx++) {
     const isLead = pIdx === 0;
     const paraFont = isLead
@@ -1017,7 +1359,7 @@ function drawBodyColumns(
 
     for (const word of words) {
       const indent = isLead && paraLineIdx < dropCapLines ? dropCapIndent : 0;
-      const limit = colW - indent;
+      const limit = Math.max(40, colW - indent);
       const candidate = lineText ? `${lineText} ${word}` : word;
       if (ctx.measureText(candidate).width <= limit || !lineText) {
         lineText = candidate;
@@ -1036,10 +1378,10 @@ function drawBodyColumns(
     }
   }
 
-  // Compute total natural height of wrapped copy
+  // Compute total height of all wrapped lines
   const totalTextH = flowLines.reduce((acc, ln) => acc + lineH + ln.gapAfter, 0);
 
-  // Split FlowLines proportionally across columns (respecting pull-quote height in last col)
+  // Distribute FlowLines proportionally across columns with strict hard height cap
   const columns: FlowLine[][] = Array.from({ length: colCount }, () => []);
   let lineCursor = 0;
   let remainingTextH = totalTextH;
@@ -1053,24 +1395,32 @@ function drawBodyColumns(
     }
 
     const isLastCol = c === colCount - 1;
-    // Proportional share of remaining text based on this column's share of remaining space
     const proportionalH =
       remainingAvailH > 0 ? (remainingTextH * avail) / remainingAvailH : avail;
-    // Allow up to half a line grace so balancing feels natural without leaving orphan lines
-    const targetH = isLastCol ? avail : Math.min(avail, proportionalH + lineH * 0.55);
+    // Allow generous fill in earlier columns when text is close to capacity so everything fits
+    const tightRatio = totalAvailH > 0 ? totalTextH / totalAvailH : 0;
+    const targetH =
+      isLastCol || tightRatio > 0.82
+        ? avail
+        : Math.min(avail, proportionalH + lineH * 0.65);
 
     let usedH = 0;
     while (lineCursor < flowLines.length) {
       const ln = flowLines[lineCursor];
-      const stepH = lineH + ln.gapAfter;
-      // Never exceed column's hard available height
       if (usedH + lineH > avail) break;
-      // For non-final columns, stop once we reach the balanced target (keeping drop-cap lines together in col 0)
-      const keepDropCapTogether = c === 0 && dropCapChar !== null && columns[0].length < dropCapLines;
-      if (!isLastCol && !keepDropCapTogether && columns[c].length > 0 && usedH + lineH > targetH) {
+
+      const keepDropCapTogether =
+        c === 0 && dropCapChar !== null && columns[0].length < dropCapLines;
+      if (
+        !isLastCol &&
+        !keepDropCapTogether &&
+        columns[c].length > 0 &&
+        usedH + lineH > targetH
+      ) {
         break;
       }
       columns[c].push(ln);
+      const stepH = lineH + ln.gapAfter;
       usedH += stepH;
       remainingTextH -= stepH;
       lineCursor++;
@@ -1078,22 +1428,116 @@ function drawBodyColumns(
     remainingAvailH -= avail;
   }
 
-  // Render balanced columns + aligned body mask
+  return {
+    fontSize,
+    lineH,
+    colW,
+    colGap,
+    dropCapChar,
+    dropCapSize,
+    dropCapW,
+    dropCapLines,
+    quoteLines,
+    quoteFontSize,
+    quoteLineH,
+    quoteBoxH,
+    columns,
+    fitsAll: lineCursor >= flowLines.length,
+  };
+}
+
+function drawBodyColumns(
+  ctx: CanvasRenderingContext2D,
+  mask: MaskRecorder | null,
+  lead: string,
+  paragraphs: string[],
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  colCount: number,
+  targetFontSize: number,
+  options: BodyColumnsOptions = {},
+): number {
+  if (h < 32 || w < 48) return targetFontSize;
+
+  const {
+    minFontSize = 24,
+    pullQuote,
+    bottomRightClear = 0,
+    dropCapLines = 3,
+    colGap = 32,
+    allowOverflow = false,
+  } = options;
+
+  const allParas = [lead, ...paragraphs].map((p) => p.trim()).filter(Boolean);
+  if (allParas.length === 0) return targetFontSize;
+
+  // Auto-fit solver: pick the largest crisp font <= targetFontSize where 100% of copy fits!
+  let chosen = layoutBodyColumns(
+    ctx,
+    allParas,
+    w,
+    h,
+    colCount,
+    targetFontSize,
+    colGap,
+    pullQuote,
+    bottomRightClear,
+    dropCapLines,
+  );
+
+  if (!allowOverflow && !chosen.fitsAll) {
+    for (let sz = targetFontSize - 1; sz >= minFontSize; sz--) {
+      const attempt = layoutBodyColumns(
+        ctx,
+        allParas,
+        w,
+        h,
+        colCount,
+        sz,
+        colGap,
+        pullQuote,
+        bottomRightClear,
+        dropCapLines,
+      );
+      chosen = attempt;
+      if (attempt.fitsAll) break;
+    }
+  }
+
+  // Draw crisp vertical hairline column dividers
+  for (let c = 1; c < colCount; c++) {
+    const divX = x + c * chosen.colW + (c - 0.5) * chosen.colGap;
+    drawHairline(ctx, divX, y + 4, divX, y + h - 8, 1.4, 'rgba(26, 25, 23, 0.34)');
+  }
+
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
 
-  if (dropCapChar && columns[0].length > 0) {
+  // Draw monumental Playfair Display 900 drop cap (MASKED)
+  if (chosen.dropCapChar && chosen.columns[0].length > 0) {
     ctx.save();
-    ctx.font = `900 ${dropCapSize}px ${FONT_HEADLINE}`;
+    ctx.font = `900 ${chosen.dropCapSize}px ${FONT_HEADLINE}`;
     ctx.fillStyle = INK_DARK;
-    ctx.fillText(dropCapChar, x, y - 4);
-    mask?.mark(x, y, dropCapW + 4, lineH * 2);
+    const dropOffsetY =
+      chosen.dropCapLines === 3
+        ? -Math.round(chosen.lineH * 0.24)
+        : -Math.round(chosen.lineH * 0.16);
+    ctx.fillText(chosen.dropCapChar, x, y + dropOffsetY);
+    mask?.mark(
+      x,
+      y + dropOffsetY,
+      chosen.dropCapW + 8,
+      chosen.lineH * chosen.dropCapLines + Math.abs(dropOffsetY),
+    );
     ctx.restore();
   }
 
+  // Render balanced body copy + exact body mask rectangles
   for (let c = 0; c < colCount; c++) {
-    const colLines = columns[c];
-    const colBaseX = x + c * (colW + colGap);
+    const colLines = chosen.columns[c];
+    const colBaseX = x + c * (chosen.colW + chosen.colGap);
     let curY = y;
 
     for (let i = 0; i < colLines.length; i++) {
@@ -1102,39 +1546,41 @@ function drawBodyColumns(
       ctx.fillStyle = INK_BODY;
       ctx.font = ln.font;
       ctx.fillText(ln.text, drawX, curY);
-      mask?.mark(drawX, curY, colW - ln.indent, lineH);
-      curY += lineH + (i < colLines.length - 1 ? ln.gapAfter : 0);
+      mask?.mark(drawX, curY, chosen.colW - ln.indent, chosen.lineH);
+      curY += chosen.lineH + (i < colLines.length - 1 ? ln.gapAfter : 0);
     }
   }
 
-  // Draw styled pull-quote box at bottom of final column
-  if (pullQuote && quoteBoxH > 0) {
-    const qx = x + (colCount - 1) * (colW + colGap);
-    const qy = y + h - quoteBoxH;
+  // Draw heavy top/bottom ruled pull-quote box at bottom of final column (above bottomRightClear)
+  if (pullQuote && chosen.quoteBoxH > 0) {
+    const qx = x + (colCount - 1) * (chosen.colW + chosen.colGap);
+    const qy = y + h - bottomRightClear - chosen.quoteBoxH;
 
-    // Subtle warm ink-wash box + double horizontal bars
-    ctx.fillStyle = 'rgba(41, 36, 30, 0.055)';
-    ctx.fillRect(qx, qy, colW, quoteBoxH);
+    // Subtle archival tint + heavy editorial top & bottom rules
+    ctx.fillStyle = 'rgba(17, 17, 16, 0.045)';
+    ctx.fillRect(qx, qy, chosen.colW, chosen.quoteBoxH);
     ctx.fillStyle = INK_DARK;
-    ctx.fillRect(qx, qy, colW, 3);
-    ctx.fillRect(qx, qy + quoteBoxH - 2, colW, 2);
+    ctx.fillRect(qx, qy, chosen.colW, 4);
+    ctx.fillRect(qx, qy + chosen.quoteBoxH - 3, chosen.colW, 3);
 
     ctx.fillStyle = INK_DARK;
-    ctx.font = `italic 700 ${quoteFontSize}px ${FONT_HEADLINE}`;
+    ctx.font = `italic 700 ${chosen.quoteFontSize}px ${FONT_HEADLINE}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    let qCurY = qy + 12;
-    for (const qLine of quoteLines) {
-      if (qCurY + quoteLineH > qy + quoteBoxH - 4) break;
-      ctx.fillText(qLine, qx + 12, qCurY);
-      mask?.mark(qx + 12, qCurY, colW - 24, quoteLineH);
-      qCurY += quoteLineH;
+    let qCurY = qy + 15;
+    for (const qLine of chosen.quoteLines) {
+      if (qCurY + chosen.quoteLineH > qy + chosen.quoteBoxH - 4) break;
+      ctx.fillText(qLine, qx + 14, qCurY);
+      mask?.mark(qx + 14, qCurY, chosen.colW - 28, chosen.quoteLineH);
+      qCurY += chosen.quoteLineH;
     }
   }
+
+  return chosen.fontSize;
 }
 
 // ============================================================================
-// SECTION BLOCK RENDERER (STRICTLY INSIDE section.rect)
+// SECTION BLOCK RENDERER (STRICTLY INSIDE section.rect, CLASSROOM-READABLE)
 // ============================================================================
 
 function drawNewspaperSection(
@@ -1150,57 +1596,61 @@ function drawNewspaperSection(
   const rh = Math.round(section.rect.h * pageH);
 
   ctx.save();
-  // Strict clipping inside section.rect so text NEVER overflows
+  // Strict clipping inside section.rect so nothing ever overflows
   ctx.beginPath();
   ctx.rect(rx, ry, rw, rh);
   ctx.clip();
 
-  // Subtle 1990s broadsheet block border frame
-  ctx.strokeStyle = 'rgba(41, 36, 30, 0.42)';
-  ctx.lineWidth = 1.6;
+  // Crisp classic broadsheet block border frame + heavy top accent rule
+  ctx.strokeStyle = 'rgba(26, 25, 23, 0.45)';
+  ctx.lineWidth = 2;
   ctx.strokeRect(rx + 1, ry + 1, rw - 2, rh - 2);
-  // Crisp top accent bar
   ctx.fillStyle = INK_DARK;
-  ctx.fillRect(rx, ry, rw, 4);
+  ctx.fillRect(rx, ry, rw, 6);
 
-  const pad = 22;
-  const innerX = rx + pad;
-  const innerY = ry + pad + 4;
-  const innerW = rw - pad * 2;
-  const innerH = rh - pad * 2 - 4;
-
-  // Reserve ~96px corner clearance at 2048px (= 48px at 1024px) around section.dotAnchor
-  const dotX = section.dotAnchor.u * pageW;
-  const dotY = section.dotAnchor.v * pageH;
-  const dotClearRight = dotX > rx + rw * 0.65 && dotY < ry + 180 ? 104 : 0;
-  const headerMaxW = innerW - dotClearRight;
-
-  // 1. Kicker pill / rule (UNMASKED so it stays sharp in overview)
-  ctx.font = `700 20px ${FONT_CONDENSED}`;
-  ctx.fillStyle = INK_DARK;
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'top';
-  const kickerText = section.kicker.toUpperCase();
-  const kickerW = Math.min(headerMaxW, ctx.measureText(kickerText).width + 18);
-  ctx.fillStyle = INK_DARK;
-  ctx.fillRect(innerX, innerY, kickerW, 28);
-  ctx.fillStyle = PAPER_COLORS.base;
-  ctx.fillText(kickerText, innerX + 9, innerY + 3);
-
-  let curY = innerY + 36;
-
-  // 2. Bold heavy Playfair Display headline (UNMASKED!)
   const isWide = rw > 1300;
   const isNarrow = rw < 780;
-  let headSize = isWide ? 48 : isNarrow ? 34 : 42;
+  const pad = isNarrow ? 24 : 28;
+  const innerX = rx + pad;
+  const innerY = ry + pad + 6;
+  const innerW = rw - pad * 2;
+  const innerH = rh - pad * 2 - 6;
+
+  // Reserve ~118px top-right corner clearance around section.dotAnchor so red dot never overlaps headlines
+  const dotX = section.dotAnchor.u * pageW;
+  const dotY = section.dotAnchor.v * pageH;
+  const dotClearRight = dotX > rx + rw * 0.6 && dotY < ry + 200 ? 120 : 0;
+  const headerMaxW = innerW - dotClearRight;
+
+  // Reserve ~92px bottom-right clearance so the floating "Next · 0X →" / "Overview ↺" button never overlaps copy
+  const bottomRightClear = 92;
+
+  // 1. Bold inverted black kicker badge (UNMASKED)
+  const kickerFontSize = isWide ? 29 : isNarrow ? 26 : 27;
+  const kickerBarH = kickerFontSize + 15;
+  ctx.font = `700 ${kickerFontSize}px ${FONT_CONDENSED}`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  const kickerText = section.kicker.toUpperCase();
+  const kickerW = Math.min(headerMaxW, ctx.measureText(kickerText).width + 26);
+  ctx.fillStyle = INK_DARK;
+  ctx.fillRect(innerX, innerY, kickerW, kickerBarH);
+  ctx.fillStyle = PAPER_WHITE;
+  ctx.fillText(kickerText, innerX + 13, innerY + kickerBarH * 0.5 + 1);
+
+  let curY = innerY + kickerBarH + 12;
+
+  // 2. Massive bold Playfair Display 900 headline (62–78px depending on block width, UNMASKED)
+  let headSize = isWide ? 76 : isNarrow ? 62 : rw > 1050 ? 68 : 64;
+  const maxHeadLines = isWide ? 2 : 3;
   ctx.font = `900 ${headSize}px ${FONT_HEADLINE}`;
   let headLines = wrapText(ctx, section.headline, headerMaxW);
-  while (headLines.length > 3 && headSize > 26) {
-    headSize -= 3;
+  while (headLines.length > maxHeadLines && headSize > 48) {
+    headSize -= 2;
     ctx.font = `900 ${headSize}px ${FONT_HEADLINE}`;
     headLines = wrapText(ctx, section.headline, headerMaxW);
   }
-  const headLineH = Math.round(headSize * 1.08);
+  const headLineH = Math.round(headSize * 1.05);
   ctx.fillStyle = INK_DARK;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
@@ -1209,32 +1659,38 @@ function drawNewspaperSection(
     curY += headLineH;
   }
 
-  curY += 6;
-  drawHairline(ctx, innerX, curY, innerX + innerW, curY, 1.4, 'rgba(26, 23, 20, 0.55)');
-  curY += 8;
+  curY += 10;
+  drawHairline(ctx, innerX, curY, innerX + innerW, curY, 1.8, 'rgba(17, 17, 16, 0.65)');
+  curY += 10;
 
-  // 3. Italic Byline (MASKED)
-  ctx.font = `italic 400 21px ${FONT_BODY}`;
+  // 3. Crisp italic Byline with thin hairline underline (MASKED)
+  const bylineSize = isNarrow ? 26 : 27;
+  ctx.font = `italic 400 ${bylineSize}px ${FONT_BODY}`;
   ctx.fillStyle = INK_MUTED;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
   ctx.fillText(section.byline, innerX, curY);
-  mask.mark(innerX, curY, Math.min(innerW, ctx.measureText(section.byline).width + 8), 26);
-  curY += 32;
+  const bylineW = Math.min(innerW, ctx.measureText(section.byline).width + 10);
+  mask.mark(innerX, curY, bylineW, bylineSize + 8);
+  curY += bylineSize + 9;
+  drawHairline(ctx, innerX, curY, innerX + Math.min(innerW * 0.5, bylineW + 24), curY, 1.1, 'rgba(17, 17, 16, 0.35)');
+  curY += 12;
 
   const remainingH = innerY + innerH - curY;
 
-  // 4. Tailored layout by aspect ratio of the section block
+  // 4. Tailored broadsheet layout per section aspect ratio
   if (section.illustrationType === 'timeline-strip') {
-    // Wide chronology strip (Section 3): timeline plate across top + 3 columns below
-    const plateH = Math.round(Math.min(186, remainingH * 0.42));
-    drawIllustration(ctx, 'timeline-strip', innerX, curY, innerW, plateH, 5);
-    curY += plateH + 8;
+    // Section 3 (wide chronology strip): crisp timeline plate + 2 generous classroom-readable columns
+    const plateH = Math.round(Math.min(224, remainingH * 0.39));
+    drawIllustration(ctx, 'timeline-strip', innerX, curY, innerW, plateH, 5, 4, 7);
+    curY += plateH + 10;
 
     if (section.caption) {
-      ctx.font = `italic 400 18px ${FONT_BODY}`;
+      ctx.font = `italic 400 24px ${FONT_BODY}`;
       ctx.fillStyle = INK_MUTED;
       ctx.fillText(section.caption, innerX, curY);
-      mask.mark(innerX, curY, innerW, 22);
-      curY += 26;
+      mask.mark(innerX, curY, innerW, 29);
+      curY += 34;
     }
 
     const bodyH = innerY + innerH - curY;
@@ -1247,43 +1703,67 @@ function drawNewspaperSection(
       curY,
       innerW,
       bodyH,
-      3,
-      20,
-      section.pullQuote,
+      2,
+      38,
+      {
+        minFontSize: 30,
+        pullQuote: section.pullQuote,
+        bottomRightClear,
+        dropCapLines: 3,
+        colGap: 36,
+      },
     );
   } else if (isWide) {
-    // Wide hero feature (Section 4): left 54% illustration + caption + pull quote; right 46% 2-col body
-    const splitGap = 28;
-    const leftW = Math.round(innerW * 0.53);
+    // Section 4 (wide hero feature): Left 45% illustration + caption + pull-quote box; Right 55% 2 balanced columns
+    const splitGap = 34;
+    const leftW = Math.round(innerW * 0.45);
     const rightX = innerX + leftW + splitGap;
     const rightW = innerW - leftW - splitGap;
 
-    const plateH = Math.round(remainingH * 0.66);
+    const plateH = Math.round(remainingH * 0.61);
     if (section.illustrationType) {
-      drawIllustration(ctx, section.illustrationType, innerX, curY, leftW, plateH, 6);
+      drawIllustration(ctx, section.illustrationType, innerX, curY, leftW, plateH, 6, 4.5, 8);
     }
 
     let leftY = curY + plateH + 10;
     if (section.caption) {
-      ctx.font = `italic 400 19px ${FONT_BODY}`;
+      ctx.font = `italic 400 24px ${FONT_BODY}`;
       ctx.fillStyle = INK_MUTED;
-      const cap = drawWrappedText(ctx, section.caption, innerX, leftY, leftW, 23, 2);
+      const cap = drawWrappedText(ctx, section.caption, innerX, leftY, leftW, 29, 2);
       mask.mark(innerX, leftY, leftW, cap.endY - leftY);
-      leftY = cap.endY + 10;
+      leftY = cap.endY + 12;
     }
 
-    if (section.pullQuote && innerY + innerH - leftY > 56) {
+    // Framed editorial pull-quote box under photo on left side
+    if (section.pullQuote && innerY + innerH - leftY > 72) {
       const qh = innerY + innerH - leftY;
-      ctx.fillStyle = 'rgba(41, 36, 30, 0.055)';
+      ctx.fillStyle = 'rgba(17, 17, 16, 0.045)';
       ctx.fillRect(innerX, leftY, leftW, qh);
       ctx.fillStyle = INK_DARK;
-      ctx.fillRect(innerX, leftY, 4, qh);
-      ctx.font = `italic 700 24px ${FONT_HEADLINE}`;
-      const qRes = drawWrappedText(ctx, section.pullQuote, innerX + 16, leftY + 12, leftW - 26, 30, 3);
-      mask.mark(innerX + 16, leftY + 12, leftW - 26, qRes.endY - (leftY + 12));
+      ctx.fillRect(innerX, leftY, leftW, 4);
+      ctx.fillRect(innerX, leftY + qh - 3, leftW, 3);
+      ctx.fillRect(innerX, leftY, 5, qh);
+
+      let qSize = 35;
+      ctx.font = `italic 700 ${qSize}px ${FONT_HEADLINE}`;
+      while (qSize > 26 && wrapText(ctx, section.pullQuote, leftW - 36).length * Math.round(qSize * 1.26) > qh - 28) {
+        qSize -= 2;
+        ctx.font = `italic 700 ${qSize}px ${FONT_HEADLINE}`;
+      }
+      const qLineH = Math.round(qSize * 1.26);
+      const qRes = drawWrappedText(
+        ctx,
+        section.pullQuote,
+        innerX + 20,
+        leftY + 15,
+        leftW - 36,
+        qLineH,
+        4,
+      );
+      mask.mark(innerX + 20, leftY + 15, leftW - 36, qRes.endY - (leftY + 15));
     }
 
-    drawHairline(ctx, rightX - splitGap * 0.5, curY, rightX - splitGap * 0.5, innerY + innerH, 1.4);
+    drawHairline(ctx, rightX - splitGap * 0.5, curY, rightX - splitGap * 0.5, innerY + innerH, 1.6);
 
     drawBodyColumns(
       ctx,
@@ -1295,27 +1775,33 @@ function drawNewspaperSection(
       rightW,
       remainingH,
       2,
-      21,
+      39,
+      {
+        minFontSize: 32,
+        bottomRightClear,
+        dropCapLines: 3,
+        colGap: 30,
+      },
     );
   } else {
-    // Tall / medium-square block (Sections 1, 2, 5, 6): illustration on top + 1 or 2 columns below
-    const plateH = Math.round(remainingH * (isNarrow ? 0.27 : 0.34));
+    // Tall / medium-square blocks (Sections 1, 2, 5, 6): double-framed halftone plate + 1 or 2 super-readable columns
+    const plateH = Math.round(remainingH * (isNarrow ? 0.22 : 0.29));
     if (section.illustrationType) {
-      drawIllustration(ctx, section.illustrationType, innerX, curY, innerW, plateH, 6);
-      curY += plateH + 8;
+      drawIllustration(ctx, section.illustrationType, innerX, curY, innerW, plateH, 6, 4.5, 8);
+      curY += plateH + 10;
     }
 
     if (section.caption) {
-      ctx.font = `italic 400 18px ${FONT_BODY}`;
+      ctx.font = `italic 400 ${isNarrow ? 23 : 24}px ${FONT_BODY}`;
       ctx.fillStyle = INK_MUTED;
-      const cap = drawWrappedText(ctx, section.caption, innerX, curY, innerW, 22, 2);
+      const cap = drawWrappedText(ctx, section.caption, innerX, curY, innerW, isNarrow ? 28 : 29, 2);
       mask.mark(innerX, curY, innerW, cap.endY - curY);
-      curY = cap.endY + 12;
+      curY = cap.endY + 14;
     }
 
     const bodyH = innerY + innerH - curY;
     const cols = isNarrow ? 1 : 2;
-    const bodyFontSize = isNarrow ? 21 : rw > 1050 ? 22 : 20;
+    const targetFontSize = isNarrow ? 36 : rw > 1050 ? 36 : 35;
 
     drawBodyColumns(
       ctx,
@@ -1327,8 +1813,14 @@ function drawNewspaperSection(
       innerW,
       bodyH,
       cols,
-      bodyFontSize,
-      section.pullQuote,
+      targetFontSize,
+      {
+        minFontSize: 30,
+        pullQuote: section.pullQuote,
+        bottomRightClear,
+        dropCapLines: 3,
+        colGap: 28,
+      },
     );
   }
 
@@ -1336,80 +1828,85 @@ function drawNewspaperSection(
 }
 
 // ============================================================================
-// HEADERS & MASTHEADS
+// ICONIC "THE DAILY NEWS" MASTHEADS & RUNNING HEADERS
 // ============================================================================
 
 function drawLeftSpreadMasthead(
   ctx: CanvasRenderingContext2D,
   edition: NewspaperEdition,
 ): void {
-  const mx = Math.round(PRINT_W * 0.04);
-  const mw = Math.round(PRINT_W * 0.92);
-  let y = 52;
+  const mx = Math.round(PRINT_W * 0.04); // 82px
+  const mw = Math.round(PRINT_W * 0.92); // 1884px
 
-  // Ear boxes (left: priceBox, right: edition badge)
-  const earW = 240;
-  const earH = 66;
-  ctx.strokeStyle = INK_DARK;
-  ctx.lineWidth = 2;
-  ctx.strokeRect(mx, y + 10, earW, earH);
-  ctx.strokeRect(mx + mw - earW, y + 10, earW, earH);
-
-  ctx.fillStyle = INK_DARK;
-  ctx.font = `600 18px ${FONT_MONO}`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('ARCHIVAL EDITION', mx + earW * 0.5, y + 30);
-  ctx.font = `700 22px ${FONT_CONDENSED}`;
-  ctx.fillText(edition.priceBox, mx + earW * 0.5, y + 56);
-
-  ctx.font = `600 17px ${FONT_MONO}`;
-  ctx.fillText('BERLIN · LONDON', mx + mw - earW * 0.5, y + 30);
-  ctx.font = `700 20px ${FONT_CONDENSED}`;
-  ctx.fillText('EXTRA SUPPLEMENT', mx + mw - earW * 0.5, y + 56);
-
-  // Classic 1990s Blackletter Masthead
-  ctx.fillStyle = INK_DARK;
-  drawFittedSingleLine(
+  // 1. Heraldic top press ornament strip (y = 46..72)
+  drawHeraldicCrestBar(
     ctx,
-    edition.masthead,
-    mx + earW + 20,
-    y - 4,
-    mw - (earW + 20) * 2,
-    (sz) => `400 ${sz}px ${FONT_MASTHEAD}`,
-    108,
-    64,
-    'center',
+    mx,
+    46,
+    mw,
+    'ESTABLISHED 1919  ·  SPECIAL HISTORICAL EDITION',
+    1.02,
   );
 
-  y += 108;
-  ctx.font = `600 18px ${FONT_MONO}`;
-  ctx.fillStyle = INK_MUTED;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'top';
-  ctx.fillText(edition.subMasthead, mx + mw * 0.5, y);
+  // 2. Grand "The Daily News" nameplate + flanking double-bordered Ear Boxes (y = 84..254)
+  const earW = 296;
+  const earH = 132;
+  const earY = 100;
 
-  y += 32;
-  drawDoubleRule(ctx, mx, y, mw, 4, 1.5, 4);
-  y += 16;
+  drawEarBox(
+    ctx,
+    mx,
+    earY,
+    earW,
+    earH,
+    'FINAL EDITION',
+    edition.priceBox,
+    'BERLIN · LONDON',
+  );
+  drawEarBox(
+    ctx,
+    mx + mw - earW,
+    earY,
+    earW,
+    earH,
+    'EST. 1919',
+    'VOL. CXIV',
+    'NO. 314 · ARCHIVE',
+  );
 
-  // Dateline & Edition strip
-  ctx.fillStyle = INK_DARK;
-  ctx.font = `600 20px ${FONT_MONO}`;
-  ctx.textAlign = 'left';
-  ctx.fillText(edition.editionLine, mx, y);
-  ctx.textAlign = 'center';
-  ctx.font = `700 22px ${FONT_CONDENSED}`;
-  ctx.fillText(edition.dateLine, mx + mw * 0.5, y - 2);
-  ctx.textAlign = 'right';
-  ctx.font = `600 20px ${FONT_MONO}`;
-  ctx.fillText('PAGE 1 · SPECIAL REPORT', mx + mw, y);
+  drawEngravedMasthead(
+    ctx,
+    edition.masthead,
+    mx + earW + 18,
+    80,
+    mw - (earW + 18) * 2,
+    166,
+    92,
+    'center',
+    true,
+  );
 
-  y += 32;
-  drawDoubleRule(ctx, mx, y, mw, 1.5, 4, 4);
-  y += 22;
+  // 3. Heavy thick-thin-thick triple editorial rule (8px + 2px + 3px)
+  let y = 262;
+  y += drawTripleRule(ctx, mx, y, mw, 8, 2, 3, 4) + 8;
 
-  // Bold spread banner headline + subhead (kept safely above v = 0.22 -> y = 607)
+  // 4. Crisp reverse-black dateline ribbon bar (height 52px)
+  drawDatelineRibbon(
+    ctx,
+    mx,
+    y,
+    mw,
+    52,
+    'VOL. CXIV · NO. 314',
+    `${edition.dateLine}  ·  SPECIAL HISTORICAL BROADSHEET`,
+    'PAGE 1 · FINAL',
+  );
+  y += 52 + 8;
+
+  // Thin-thick editorial rule below dateline ribbon
+  y += drawDoubleRule(ctx, mx, y, mw, 2, 4.5, 4) + 24;
+
+  // 5. Commanding spread banner headline + italic deck (cleanly filling down to y = 744 above v = 0.23 -> 769px)
   ctx.fillStyle = INK_DARK;
   const bannerSize = drawFittedSingleLine(
     ctx,
@@ -1418,80 +1915,119 @@ function drawLeftSpreadMasthead(
     y,
     mw,
     (sz) => `700 ${sz}px ${FONT_CONDENSED}`,
-    74,
-    46,
+    112,
+    62,
     'center',
+    0.008,
   );
-  y += bannerSize + 14;
+  y += bannerSize + 20;
 
-  ctx.font = `italic 700 26px ${FONT_HEADLINE}`;
+  ctx.font = `italic 700 38px ${FONT_HEADLINE}`;
   ctx.fillStyle = INK_BODY;
-  const sub = drawWrappedText(ctx, edition.bannerSubhead, mx + 40, y, mw - 80, 32, 2, 'center');
-  y = Math.min(586, sub.endY + 12);
+  const sub = drawWrappedText(ctx, edition.bannerSubhead, mx + 24, y, mw - 48, 48, 2, 'center');
+  y = Math.max(sub.endY + 20, 666);
 
-  drawDoubleRule(ctx, mx, y, mw, 5, 2, 5);
+  // Compact archival edition dispatch guide strip right above bottom triple rule
+  drawHairline(ctx, mx, y, mx + mw, y, 1.3, 'rgba(17, 17, 16, 0.45)');
+  ctx.fillStyle = INK_MUTED;
+  ctx.font = `600 20px ${FONT_MONO}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(
+    '01 BORNHOLMER STRASSE  ✦  02 SCHABOWSKI PRESS CENTER  ✦  03 CHRONOLOGY 1961–1989  ✦  CONTINUED ON PAGE 2',
+    mx + mw * 0.5,
+    (y + 722) * 0.5,
+  );
+
+  // Final heavy triple divider rule anchored cleanly above Section 1 & 2 (v = 0.23 -> y = 769)
+  drawTripleRule(ctx, mx, 722, mw, 7, 2, 3, 4);
 }
 
 function drawRightSpreadFolio(
   ctx: CanvasRenderingContext2D,
   edition: NewspaperEdition,
 ): void {
-  const mx = Math.round(PRINT_W * 0.04);
-  const mw = Math.round(PRINT_W * 0.92);
-  let y = 56;
+  const mx = Math.round(PRINT_W * 0.04); // 82px
+  const mw = Math.round(PRINT_W * 0.92); // 1884px
+  let y = 52;
 
-  // Running 1990s broadsheet folio header
+  // 1. Bold engraved "The Daily News" mini-masthead + center report title + reverse-black PAGE 2 badge
+  drawEngravedMasthead(ctx, edition.masthead, mx, y - 4, 560, 68, 44, 'left', false);
+
+  // Center title flanked by diamonds
+  const centerLabel = 'SPECIAL REPORT · NOVEMBER 10, 1989';
   ctx.fillStyle = INK_DARK;
-  ctx.font = `400 44px ${FONT_MASTHEAD}`;
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'top';
-  ctx.fillText(edition.masthead, mx, y);
-
-  ctx.font = `700 24px ${FONT_CONDENSED}`;
+  ctx.font = `700 30px ${FONT_CONDENSED}`;
   ctx.textAlign = 'center';
-  ctx.fillText('SPECIAL HISTORICAL REPORT · NOVEMBER 1989', mx + mw * 0.5, y + 14);
+  ctx.textBaseline = 'middle';
+  ctx.fillText(centerLabel, mx + mw * 0.5 + 30, y + 34);
+  const cLabelW = ctx.measureText(centerLabel).width;
+  drawDiamond(ctx, mx + mw * 0.5 + 30 - cLabelW * 0.5 - 20, y + 34, 6, 4.5);
+  drawDiamond(ctx, mx + mw * 0.5 + 30 + cLabelW * 0.5 + 20, y + 34, 6, 4.5);
 
-  ctx.font = `700 24px ${FONT_MONO}`;
-  ctx.textAlign = 'right';
-  ctx.fillText('PAGE 2', mx + mw, y + 14);
-
-  y += 58;
-  drawDoubleRule(ctx, mx, y, mw, 4, 1.5, 4);
-  y += 18;
-
-  // Continuation deck
+  // Reverse-black PAGE 2 folio badge
+  const badgeW = 190;
+  const badgeH = 48;
   ctx.fillStyle = INK_DARK;
-  drawFittedSingleLine(
+  ctx.fillRect(mx + mw - badgeW, y + 10, badgeW, badgeH);
+  ctx.fillStyle = PAPER_WHITE;
+  ctx.font = `600 26px ${FONT_MONO}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('PAGE 2', mx + mw - badgeW * 0.5, y + 35);
+
+  y += 82;
+  y += drawTripleRule(ctx, mx, y, mw, 7, 2, 3, 4) + 18;
+
+  // 2. Commanding right-page banner
+  ctx.fillStyle = INK_DARK;
+  const bannerSz = drawFittedSingleLine(
     ctx,
-    'VOICES FROM THE BREACH · A CONTINENT REDRAWN IN INK AND STONE',
+    'VOICES FROM THE BREACH · A CONTINENT REDRAWN',
     mx,
     y,
     mw,
     (sz) => `700 ${sz}px ${FONT_CONDENSED}`,
+    94,
     54,
-    34,
     'center',
+    0.008,
   );
-  y += 66;
+  y += bannerSz + 16;
 
-  ctx.font = `italic 700 25px ${FONT_HEADLINE}`;
+  // 3. Bold italic continuation deck
+  ctx.font = `italic 700 35px ${FONT_HEADLINE}`;
   ctx.fillStyle = INK_BODY;
-  drawWrappedText(
+  const deck = drawWrappedText(
     ctx,
     'Eyewitness Dispatches from Kurfürstendamm, Diplomatic Cables Across Europe, and the Archival Sector Map of Berlin',
-    mx + 40,
+    mx + 32,
     y,
-    mw - 80,
-    30,
+    mw - 64,
+    44,
     2,
     'center',
   );
+  y = deck.endY + 16;
 
-  drawDoubleRule(ctx, mx, 358, mw, 4, 1.5, 4);
+  // 4. Right-page dispatch guide strip + closing heavy triple rule cleanly above Section 4 (v = 0.15 -> y = 502)
+  const guideRuleY = Math.min(408, Math.max(y, 386));
+  drawHairline(ctx, mx, guideRuleY, mx + mw, guideRuleY, 1.3, 'rgba(17, 17, 16, 0.45)');
+  ctx.fillStyle = INK_MUTED;
+  ctx.font = `600 20px ${FONT_MONO}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(
+    '04 EYEWITNESS KURFÜRSTENDAMM  ✦  05 GEOPOLITICS: THE NEW MAP  ✦  06 EDITORIAL & BERLIN CHECKPOINTS',
+    mx + mw * 0.5,
+    (guideRuleY + 456) * 0.5,
+  );
+
+  drawTripleRule(ctx, mx, 456, mw, 6, 2, 3, 4);
 }
 
 // ============================================================================
-// FRONT COVER, BACK COVER & SWEEP PAGES
+// FRONT COVER — UNMISTAKABLE REAL BROADSHEET NEWSPAPER FRONT PAGE
 // ============================================================================
 
 function drawFrontCover(
@@ -1500,77 +2036,82 @@ function drawFrontCover(
 ): void {
   paintAgedNewsprintBackground(ctx, PRINT_W, PRINT_H, 'left', 198911);
 
-  const mx = 110;
-  const mw = PRINT_W - mx * 2;
-  let y = 84;
+  const mx = 96;
+  const mw = PRINT_W - mx * 2; // 1856px
 
-  // Outer broadsheet decorative border
-  ctx.strokeStyle = 'rgba(41, 36, 30, 0.35)';
+  // Crisp classic outer archival broadsheet margin frame
+  ctx.strokeStyle = 'rgba(26, 25, 23, 0.32)';
   ctx.lineWidth = 2;
-  ctx.strokeRect(54, 48, PRINT_W - 108, PRINT_H - 96);
+  ctx.strokeRect(52, 44, PRINT_W - 104, PRINT_H - 88);
 
-  // Ear boxes
-  const earW = 270;
-  const earH = 82;
-  ctx.strokeStyle = INK_DARK;
-  ctx.lineWidth = 2.5;
-  ctx.strokeRect(mx, y + 12, earW, earH);
-  ctx.strokeRect(mx + mw - earW, y + 12, earW, earH);
-
-  ctx.fillStyle = INK_DARK;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.font = `600 18px ${FONT_MONO}`;
-  ctx.fillText('PRICE · ARCHIVE', mx + earW * 0.5, y + 36);
-  ctx.font = `700 28px ${FONT_CONDENSED}`;
-  ctx.fillText(edition.priceBox, mx + earW * 0.5, y + 68);
-
-  ctx.font = `600 18px ${FONT_MONO}`;
-  ctx.fillText('EXTRA EDITION', mx + mw - earW * 0.5, y + 36);
-  ctx.font = `700 22px ${FONT_CONDENSED}`;
-  ctx.fillText('VOL. CXIV · NO. 314', mx + mw - earW * 0.5, y + 68);
-
-  // Iconic large blackletter masthead
-  drawFittedSingleLine(
+  // --- TOP 18%: GRAND "THE DAILY NEWS" MASTHEAD + EAR BOXES + REVERSE-BLACK DATELINE ---
+  drawHeraldicCrestBar(
     ctx,
-    edition.masthead,
-    mx + earW + 24,
-    y - 2,
-    mw - (earW + 24) * 2,
-    (sz) => `400 ${sz}px ${FONT_MASTHEAD}`,
-    126,
-    72,
-    'center',
+    mx,
+    68,
+    mw,
+    'ESTABLISHED 1919  ·  SPECIAL HISTORICAL BROADSHEET',
+    1.08,
   );
 
-  y += 126;
-  ctx.font = `600 20px ${FONT_MONO}`;
-  ctx.fillStyle = INK_MUTED;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'top';
-  ctx.fillText(edition.subMasthead, mx + mw * 0.5, y);
+  const earW = 304;
+  const earH = 142;
+  const earY = 122;
 
-  y += 38;
-  drawDoubleRule(ctx, mx, y, mw, 5, 2, 5);
-  y += 20;
+  drawEarBox(
+    ctx,
+    mx,
+    earY,
+    earW,
+    earH,
+    'FINAL EDITION',
+    edition.priceBox,
+    'BERLIN · LONDON',
+  );
+  drawEarBox(
+    ctx,
+    mx + mw - earW,
+    earY,
+    earW,
+    earH,
+    'EST. 1919',
+    'VOL. CXIV',
+    'NO. 314 · ARCHIVE',
+  );
 
-  // Dateline bar
-  ctx.fillStyle = INK_DARK;
-  ctx.font = `600 22px ${FONT_MONO}`;
-  ctx.textAlign = 'left';
-  ctx.fillText(edition.editionLine, mx, y);
-  ctx.textAlign = 'center';
-  ctx.font = `700 26px ${FONT_CONDENSED}`;
-  ctx.fillText(edition.dateLine, mx + mw * 0.5, y - 2);
-  ctx.textAlign = 'right';
-  ctx.font = `600 22px ${FONT_MONO}`;
-  ctx.fillText('BERLIN SPECIAL', mx + mw, y);
+  // Massive iconic engraved "The Daily News" nameplate
+  drawEngravedMasthead(
+    ctx,
+    edition.masthead,
+    mx + earW + 20,
+    102,
+    mw - (earW + 20) * 2,
+    186,
+    98,
+    'center',
+    true,
+  );
 
-  y += 40;
-  drawDoubleRule(ctx, mx, y, mw, 2, 5, 5);
-  y += 32;
+  let y = 300;
+  // Heavy thick-thin-thick triple editorial rule (8px + 2px + 3px)
+  y += drawTripleRule(ctx, mx, y, mw, 8, 2, 3, 4) + 10;
 
-  // Huge bold condensed 90s front-page headline
+  // Crisp reverse-black dateline ribbon bar
+  drawDatelineRibbon(
+    ctx,
+    mx,
+    y,
+    mw,
+    58,
+    'VOL. CXIV · NO. 314',
+    `${edition.dateLine}  ·  SPECIAL HISTORICAL BROADSHEET`,
+    'EXTRA EDITION',
+  );
+  y += 58 + 8;
+
+  y += drawDoubleRule(ctx, mx, y, mw, 2, 5, 4) + 22;
+
+  // --- GIANT EXTRA-BOLD FRONT BANNER HEADLINE ("THE WALL FALLS") ---
   ctx.fillStyle = INK_DARK;
   const hSize = drawFittedSingleLine(
     ctx,
@@ -1580,109 +2121,250 @@ function drawFrontCover(
     mw,
     (sz) => `700 ${sz}px ${FONT_CONDENSED}`,
     220,
-    120,
+    140,
     'center',
+    0.011,
   );
-  y += hSize + 10;
+  y += hSize + 14;
 
-  // Subhead banner bar
+  // Crisp heavy horizontal rule
   ctx.fillStyle = INK_DARK;
-  ctx.fillRect(mx, y, mw, 64);
-  ctx.fillStyle = PAPER_COLORS.base;
+  ctx.fillRect(mx, y, mw, 6);
+  y += 18;
+
+  // Bold reverse-black subhead bar
+  const subBarH = 74;
+  ctx.fillStyle = INK_DARK;
+  ctx.fillRect(mx, y, mw, subBarH);
+  ctx.fillStyle = PAPER_WHITE;
   drawFittedSingleLine(
     ctx,
     edition.frontCoverSubhead,
-    mx + 24,
-    y + 10,
-    mw - 48,
+    mx + 26,
+    y + 13,
+    mw - 52,
     (sz) => `900 ${sz}px ${FONT_HEADLINE}`,
-    42,
-    26,
+    46,
+    28,
     'center',
   );
-  y += 80;
+  y += subBarH + 18;
 
-  // Deck line
+  // Bold italic deck
   ctx.fillStyle = INK_BODY;
-  ctx.font = `italic 700 28px ${FONT_HEADLINE}`;
-  const deck = drawWrappedText(ctx, edition.frontCoverDeck, mx + 36, y, mw - 72, 36, 2, 'center');
-  y = deck.endY + 24;
+  ctx.font = `italic 700 35px ${FONT_HEADLINE}`;
+  const deck = drawWrappedText(ctx, edition.frontCoverDeck, mx + 24, y, mw - 48, 44, 2, 'center');
+  y = deck.endY + 22;
 
-  // Dramatic procedural halftone centerpiece illustration of the Berlin Wall at night
-  const heroH = 820;
-  drawIllustration(ctx, 'wall-silhouettes', mx, y, mw, heroH, 7);
-  y += heroH + 14;
+  // --- DRAMATIC DOUBLE-FRAMED HALFTONE CENTERPIECE PHOTOGRAPH ---
+  const heroH = 928;
+  drawIllustration(ctx, 'wall-silhouettes', mx, y, mw, heroH, 7, 5, 11);
+  y += heroH + 12;
+
+  // Bold caption bar beneath centerpiece photo
+  const capBarH = 66;
+  ctx.fillStyle = 'rgba(17, 17, 16, 0.055)';
+  ctx.fillRect(mx, y, mw, capBarH);
+  ctx.fillStyle = INK_DARK;
+  ctx.fillRect(mx, y, 6, capBarH);
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.font = `700 24px ${FONT_CONDENSED}`;
+  const capPrefix = 'BERLIN, NOV. 9, 1989 — ';
+  ctx.fillText(capPrefix, mx + 20, y + capBarH * 0.5 + 1);
+  const capPrefixW = ctx.measureText(capPrefix).width;
+
+  ctx.fillStyle = INK_BODY;
+  ctx.font = `italic 400 26px ${FONT_BODY}`;
+  ctx.fillText(
+    'Citizens climb the concrete parapet before Brandenburg Gate under searchlights as crossing barriers swing open.',
+    mx + 20 + capPrefixW,
+    y + capBarH * 0.5 + 1,
+  );
+  y += capBarH + 20;
+
+  y += drawTripleRule(ctx, mx, y, mw, 6, 2, 3, 4) + 24;
+
+  // --- LOWER FRONT-PAGE BROADSHEET LAYOUT (2-COL LEAD STORY + BOXED INDEX COLUMN) ---
+  const bottomLimit = PRINT_H - 134; // 3210px — zero blank vertical gaps!
+  const lowerH = bottomLimit - y;
+  const splitGap = 36;
+  const leadW = Math.round(mw * 0.625); // 1160px
+  const indexX = mx + leadW + splitGap;
+  const indexW = mw - leadW - splitGap; // 660px
+
+  // Vertical heavy column rule between Lead Story & Inside Index
+  drawHairline(ctx, mx + leadW + splitGap * 0.5, y, mx + leadW + splitGap * 0.5, bottomLimit, 2.2, INK_DARK);
+
+  // LEFT 62.5%: BOLD 2-COLUMN LEAD STORY
+  const leadSec = edition.sections[0];
+  const secondSec = edition.sections[1];
+  let ly = y;
+
+  // Inverted black kicker badge
+  ctx.font = `700 26px ${FONT_CONDENSED}`;
+  const leadKicker = `SPECIAL FRONT-PAGE DISPATCH  ·  ${leadSec.kicker}`;
+  const lkW = ctx.measureText(leadKicker).width + 26;
+  ctx.fillStyle = INK_DARK;
+  ctx.fillRect(mx, ly, lkW, 40);
+  ctx.fillStyle = PAPER_WHITE;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(leadKicker, mx + 13, ly + 21);
+  ly += 52;
+
+  // Bold Playfair Display 900 lead sub-headline
+  ctx.fillStyle = INK_DARK;
+  ctx.font = `900 60px ${FONT_HEADLINE}`;
+  const leadHeadRes = drawWrappedText(ctx, leadSec.headline, mx, ly, leadW, 64, 2);
+  ly = leadHeadRes.endY + 12;
+
+  drawHairline(ctx, mx, ly, mx + leadW, ly, 2, INK_DARK);
+  ly += 12;
 
   ctx.fillStyle = INK_MUTED;
-  ctx.font = `italic 400 22px ${FONT_BODY}`;
+  ctx.font = `italic 400 28px ${FONT_BODY}`;
   ctx.textAlign = 'left';
-  ctx.fillText(
-    'BERLIN, NOV. 9, 1989 — Citizens climb the concrete parapet before Brandenburg Gate under searchlights as crossing barriers swing open.',
+  ctx.textBaseline = 'top';
+  ctx.fillText(leadSec.byline, mx, ly);
+  ly += 42;
+
+  // 2-column rich body copy with monumental 3-line drop cap & pull-quote box
+  const frontLeadParas = [
+    ...leadSec.paragraphs,
+    secondSec.lead,
+    ...secondSec.paragraphs,
+  ];
+  drawBodyColumns(
+    ctx,
+    null,
+    leadSec.lead,
+    frontLeadParas,
     mx,
-    y,
+    ly,
+    leadW,
+    bottomLimit - ly,
+    2,
+    35,
+    {
+      minFontSize: 33,
+      pullQuote: leadSec.pullQuote,
+      dropCapLines: 3,
+      colGap: 34,
+      allowOverflow: true,
+    },
   );
-  y += 38;
-  drawDoubleRule(ctx, mx, y, mw, 3, 1.5, 4);
-  y += 26;
 
-  // 3 authentic newsprint teaser columns below
-  const teaserSections = edition.sections.slice(0, 3);
-  const colGap = 36;
-  const colW = (mw - colGap * 2) / 3;
-  const colBottom = PRINT_H - 135;
+  // RIGHT 35.5%: HEAVY-RULED "INSIDE TODAY'S EDITION" INDEX & HIGHLIGHTS COLUMN
+  ctx.save();
+  ctx.fillStyle = 'rgba(17, 17, 16, 0.025)';
+  ctx.fillRect(indexX, y, indexW, lowerH);
+  // Heavy 4.5px outer black border + 1.5px inner hairline
+  ctx.strokeStyle = INK_DARK;
+  ctx.lineWidth = 4.5;
+  ctx.strokeRect(indexX + 2.25, y + 2.25, indexW - 4.5, lowerH - 4.5);
+  ctx.lineWidth = 1.4;
+  ctx.strokeRect(indexX + 9, y + 9, indexW - 18, lowerH - 18);
 
-  teaserSections.forEach((sec, idx) => {
-    const cx = mx + idx * (colW + colGap);
-    if (idx > 0) {
-      drawHairline(ctx, cx - colGap * 0.5, y, cx - colGap * 0.5, colBottom, 1.6);
-    }
+  // Reverse-black header bar
+  const idxHeaderH = 62;
+  ctx.fillStyle = INK_DARK;
+  ctx.fillRect(indexX + 9, y + 9, indexW - 18, idxHeaderH);
+  ctx.fillStyle = PAPER_WHITE;
+  ctx.font = `700 32px ${FONT_CONDENSED}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText("INSIDE TODAY'S EDITION", indexX + indexW * 0.5, y + 9 + idxHeaderH * 0.5 + 1);
 
-    let cy = y;
+  // All 6 story numbered teaser items
+  const ixPad = 26;
+  const itemX = indexX + ixPad;
+  const itemW = indexW - ixPad * 2;
+  const quoteReserveH = 216;
+  const listTop = y + 9 + idxHeaderH + 18;
+  const listAvailH = lowerH - (idxHeaderH + 28) - quoteReserveH;
+  const slotH = listAvailH / edition.sections.length;
+
+  edition.sections.forEach((sec, i) => {
+    const sy = listTop + i * slotH;
+
+    // Bold black number badge (01..06)
+    const numW = 46;
+    const numH = 34;
     ctx.fillStyle = INK_DARK;
+    ctx.fillRect(itemX, sy, numW, numH);
+    ctx.fillStyle = PAPER_WHITE;
+    ctx.font = `700 23px ${FONT_CONDENSED}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(`0${sec.order}`, itemX + numW * 0.5, sy + numH * 0.5 + 1);
+
+    // Kicker + page indicator beside badge
+    ctx.fillStyle = INK_MUTED;
     ctx.font = `700 20px ${FONT_CONDENSED}`;
     ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.fillText(sec.kicker, cx, cy);
-    cy += 30;
+    ctx.textBaseline = 'middle';
+    const pgLabel = sec.page === 'left' ? 'P. 1' : 'P. 2';
+    ctx.fillText(`${sec.kicker} · ${pgLabel}`, itemX + numW + 12, sy + numH * 0.5 + 1);
 
-    ctx.font = `900 32px ${FONT_HEADLINE}`;
-    const hRes = drawWrappedText(ctx, sec.headline, cx, cy, colW, 36, 3);
-    cy = hRes.endY + 10;
+    // Bold story headline
+    ctx.fillStyle = INK_DARK;
+    ctx.font = `900 27px ${FONT_HEADLINE}`;
+    const hRes = drawWrappedText(ctx, sec.headline, itemX, sy + numH + 6, itemW, 31, 2);
 
-    drawHairline(ctx, cx, cy, cx + colW * 0.45, cy, 2, INK_DARK);
-    cy += 12;
+    // Crisp 1-line summary teaser
+    if (hRes.endY + 26 < sy + slotH - 6) {
+      ctx.fillStyle = INK_BODY;
+      ctx.font = `400 22px ${FONT_BODY}`;
+      drawWrappedText(ctx, sec.lead, itemX, hRes.endY + 4, itemW, 25, 1);
+    }
 
-    ctx.font = `italic 400 20px ${FONT_BODY}`;
-    ctx.fillStyle = INK_MUTED;
-    ctx.fillText(sec.byline, cx, cy);
-    cy += 28;
-
-    drawBodyColumns(
-      ctx,
-      null,
-      sec.lead,
-      sec.paragraphs.slice(0, 1),
-      cx,
-      cy,
-      colW,
-      colBottom - cy,
-      1,
-      22,
-    );
+    // Hairline divider between index entries
+    if (i < edition.sections.length - 1) {
+      drawHairline(ctx, itemX, sy + slotH - 7, itemX + itemW, sy + slotH - 7, 1.1, 'rgba(17,17,16,0.32)');
+    }
   });
 
-  // Bottom index bar
-  drawDoubleRule(ctx, mx, PRINT_H - 116, mw, 2, 4, 4);
+  // Bottom framed Pull-Quote Box inside Index Column
+  const qBoxTop = y + lowerH - quoteReserveH - 16;
+  const qBoxH = quoteReserveH - 6;
   ctx.fillStyle = INK_DARK;
-  ctx.font = `600 20px ${FONT_MONO}`;
+  ctx.fillRect(itemX, qBoxTop, itemW, 5);
+  ctx.fillStyle = 'rgba(17, 17, 16, 0.06)';
+  ctx.fillRect(itemX, qBoxTop + 5, itemW, qBoxH - 9);
+  ctx.fillStyle = INK_DARK;
+  ctx.fillRect(itemX, qBoxTop + qBoxH - 4, itemW, 4);
+
+  ctx.fillStyle = INK_DARK;
+  ctx.font = `italic 700 31px ${FONT_HEADLINE}`;
+  const coverQuote =
+    edition.sections[5].pullQuote ??
+    '"Keep this paper; tomorrow will ask how the world changed overnight."';
+  const cqRes = drawWrappedText(ctx, coverQuote, itemX + 16, qBoxTop + 22, itemW - 32, 38, 3, 'center');
+  ctx.fillStyle = INK_MUTED;
+  ctx.font = `600 18px ${FONT_MONO}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'top';
+  ctx.fillText('— THE DAILY NEWS EDITORIAL BOARD', itemX + itemW * 0.5, cqRes.endY + 14);
+  ctx.restore();
+
+  // --- BOTTOM FOLIO RULE ---
+  drawDoubleRule(ctx, mx, PRINT_H - 114, mw, 5, 2, 4);
+  ctx.fillStyle = INK_DARK;
+  ctx.font = `600 21px ${FONT_MONO}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
   ctx.fillText(
-    'INSIDE THIS ARCHIVAL SUPPLEMENT · BORNHOELMER STRASSE · PRESS CENTER · CHRONOLOGY 1961–1989 · SECTOR MAPS',
+    `${edition.masthead.toUpperCase()}  ·  ${edition.dateLine}  ·  ${edition.editionLine}  ·  OPEN EDITION TO READ ALL SIX DISPATCHES`,
     mx + mw * 0.5,
-    PRINT_H - 96,
+    PRINT_H - 92,
   );
 }
+
+// ============================================================================
+// BACK COVER & SWEEP PAGES (WHITE ARCHIVAL STOCK + "THE DAILY NEWS")
+// ============================================================================
 
 function drawBackCover(
   ctx: CanvasRenderingContext2D,
@@ -1690,82 +2372,88 @@ function drawBackCover(
 ): void {
   paintAgedNewsprintBackground(ctx, PRINT_W, PRINT_H, 'right', 198922);
 
-  const mx = 110;
+  const mx = 104;
   const mw = PRINT_W - mx * 2;
-  let y = 76;
+  let y = 70;
 
-  // Folio header
+  // Engraved "The Daily News" running folio header
+  drawEngravedMasthead(ctx, edition.masthead, mx, y - 4, 620, 68, 44, 'left', false);
   ctx.fillStyle = INK_DARK;
-  ctx.font = `400 52px ${FONT_MASTHEAD}`;
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'top';
-  ctx.fillText(edition.masthead, mx, y);
-  ctx.font = `600 22px ${FONT_MONO}`;
+  ctx.font = `600 24px ${FONT_MONO}`;
   ctx.textAlign = 'right';
-  ctx.fillText('ARCHIVAL INDEX · BACK PAGE', mx + mw, y + 18);
+  ctx.textBaseline = 'top';
+  ctx.fillText('ARCHIVAL INDEX · BACK PAGE', mx + mw, y + 22);
 
-  y += 72;
-  drawDoubleRule(ctx, mx, y, mw, 4, 1.5, 4);
-  y += 28;
+  y += 80;
+  y += drawTripleRule(ctx, mx, y, mw, 7, 2, 3, 4) + 24;
 
   // Top editorial banner
-  ctx.font = `700 68px ${FONT_CONDENSED}`;
-  ctx.textAlign = 'center';
-  ctx.fillText('ARCHIVAL CHRONICLE · PRESS DISPATCHES & SECTOR INDEX', mx + mw * 0.5, y);
-  y += 92;
-  drawHairline(ctx, mx, y, mx + mw, y, 2, INK_DARK);
+  ctx.fillStyle = INK_DARK;
+  const bSize = drawFittedSingleLine(
+    ctx,
+    'THE DAILY NEWS ARCHIVE · PRESS DISPATCHES & SECTOR INDEX',
+    mx,
+    y,
+    mw,
+    (sz) => `700 ${sz}px ${FONT_CONDENSED}`,
+    76,
+    46,
+    'center',
+    0.008,
+  );
+  y += bSize + 20;
+  drawHairline(ctx, mx, y, mx + mw, y, 2.5, INK_DARK);
   y += 28;
 
-  // Upper half: Left archive index boxes + Right Europe map plate
+  // Upper half: Left archive index box + Right Europe map plate
   const leftW = Math.round(mw * 0.44);
   const rightX = mx + leftW + 40;
   const rightW = mw - leftW - 40;
-  const topBlockH = 740;
+  const topBlockH = 920;
 
   ctx.strokeStyle = INK_DARK;
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 3.5;
   ctx.strokeRect(mx, y, leftW, topBlockH);
   ctx.fillStyle = INK_DARK;
-  ctx.fillRect(mx, y, leftW, 48);
-  ctx.fillStyle = PAPER_COLORS.base;
-  ctx.font = `700 24px ${FONT_CONDENSED}`;
+  ctx.fillRect(mx, y, leftW, 56);
+  ctx.fillStyle = PAPER_WHITE;
+  ctx.font = `700 28px ${FONT_CONDENSED}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('EDITION DIRECTORY · NOV. 10, 1989', mx + leftW * 0.5, y + 24);
+  ctx.fillText('EDITION DIRECTORY · NOV. 10, 1989', mx + leftW * 0.5, y + 28);
 
-  let iy = y + 72;
+  let iy = y + 80;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
   for (const sec of edition.sections) {
     ctx.fillStyle = INK_DARK;
-    ctx.font = `700 20px ${FONT_CONDENSED}`;
-    ctx.fillText(`0${sec.order} · ${sec.kicker}`, mx + 24, iy);
-    iy += 28;
-    ctx.font = `700 24px ${FONT_HEADLINE}`;
-    const res = drawWrappedText(ctx, sec.headline, mx + 24, iy, leftW - 48, 28, 2);
-    iy = res.endY + 18;
-    drawHairline(ctx, mx + 24, iy - 8, mx + leftW - 24, iy - 8, 1);
+    ctx.font = `700 23px ${FONT_CONDENSED}`;
+    ctx.fillText(`0${sec.order} · ${sec.kicker}`, mx + 26, iy);
+    iy += 32;
+    ctx.font = `900 28px ${FONT_HEADLINE}`;
+    const res = drawWrappedText(ctx, sec.headline, mx + 26, iy, leftW - 52, 33, 2);
+    iy = res.endY + 24;
+    drawHairline(ctx, mx + 26, iy - 10, mx + leftW - 26, iy - 10, 1.2);
   }
 
-  drawIllustration(ctx, 'europe-map', rightX, y, rightW, topBlockH - 50, 6);
+  drawIllustration(ctx, 'europe-map', rightX, y, rightW, topBlockH - 58, 6, 4.5, 9);
   ctx.fillStyle = INK_MUTED;
-  ctx.font = `italic 400 21px ${FONT_BODY}`;
+  ctx.font = `italic 400 24px ${FONT_BODY}`;
   ctx.textAlign = 'left';
   ctx.fillText(
-    'Archival reference map: Central European border crossings opened across autumn 1989.',
+    'Archival reference map: Central European border corridors opened across autumn 1989.',
     rightX,
-    y + topBlockH - 36,
+    y + topBlockH - 42,
   );
 
   y += topBlockH + 40;
-  drawDoubleRule(ctx, mx, y, mw, 3, 1.5, 4);
-  y += 32;
+  y += drawTripleRule(ctx, mx, y, mw, 6, 2, 3, 4) + 34;
 
-  // Lower half: 4 vintage classifieds / wire bulletin columns
+  // Lower half: 4 crisp vintage wire bulletin columns
   const cols = 4;
-  const cGap = 28;
+  const cGap = 30;
   const cw = (mw - cGap * (cols - 1)) / cols;
-  const colH = PRINT_H - y - 190;
+  const colH = PRINT_H - y - 180;
 
   const bulletins = [
     {
@@ -1778,63 +2466,64 @@ function drawBackCover(
     },
     {
       title: 'ARCHIVE PRESERVATION',
-      body: 'This commemorative broadsheet is printed on rotary newsprint stock. Readers are advised to store unfolded in dry archival sleeves for historical reference.',
+      body: 'This commemorative broadsheet is printed on archival newsprint stock. Readers are advised to store unfolded in dry archival sleeves for historical reference.',
     },
     {
       title: 'PRESS COLOPHON',
-      body: 'Set in metal & phototype composition. Published simultaneously by The Chronicle Archive in Berlin and London. All dispatches filed November 9–10, 1989.',
+      body: `Set in metal & phototype composition. Published simultaneously by ${edition.masthead} in Berlin and London. All dispatches filed November 9–10, 1989.`,
     },
   ];
 
   bulletins.forEach((b, idx) => {
     const bx = mx + idx * (cw + cGap);
     if (idx > 0) {
-      drawHairline(ctx, bx - cGap * 0.5, y, bx - cGap * 0.5, y + colH, 1.4);
+      drawHairline(ctx, bx - cGap * 0.5, y, bx - cGap * 0.5, y + colH, 1.6);
     }
     ctx.fillStyle = INK_DARK;
-    ctx.fillRect(bx, y, cw, 34);
-    ctx.fillStyle = PAPER_COLORS.base;
-    ctx.font = `700 18px ${FONT_CONDENSED}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(b.title, bx + cw * 0.5, y + 17);
-
-    ctx.fillStyle = INK_BODY;
-    ctx.font = `400 21px ${FONT_BODY}`;
-    drawWrappedText(ctx, b.body, bx, y + 48, cw, 29);
-
-    // Decorative vintage boxed notice below
-    const boxY = y + colH - 220;
-    ctx.strokeStyle = INK_DARK;
-    ctx.lineWidth = 2;
-    ctx.strokeRect(bx + 6, boxY, cw - 12, 190);
+    ctx.fillRect(bx, y, cw, 44);
+    ctx.fillStyle = PAPER_WHITE;
     ctx.font = `700 22px ${FONT_CONDENSED}`;
     ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(b.title, bx + cw * 0.5, y + 22);
+
+    ctx.fillStyle = INK_BODY;
+    ctx.font = `400 28px ${FONT_BODY}`;
+    drawWrappedText(ctx, b.body, bx, y + 60, cw, 38);
+
+    const boxY = y + colH - 250;
+    ctx.strokeStyle = INK_DARK;
+    ctx.lineWidth = 3;
+    ctx.strokeRect(bx + 4, boxY, cw - 8, 224);
+    ctx.lineWidth = 1.2;
+    ctx.strokeRect(bx + 10, boxY + 6, cw - 20, 212);
+    ctx.font = `700 27px ${FONT_CONDENSED}`;
+    ctx.textAlign = 'center';
     ctx.fillStyle = INK_DARK;
-    ctx.fillText('EXTRA EDITION', bx + cw * 0.5, boxY + 34);
-    ctx.font = `italic 400 19px ${FONT_BODY}`;
+    ctx.fillText('EXTRA EDITION', bx + cw * 0.5, boxY + 42);
+    ctx.font = `italic 400 24px ${FONT_BODY}`;
     drawWrappedText(
       ctx,
       'Keep this historic issue for future generations.',
       bx + 20,
-      boxY + 76,
+      boxY + 90,
       cw - 40,
-      26,
+      32,
       3,
       'center',
     );
   });
 
   // Footer colophon
-  drawDoubleRule(ctx, mx, PRINT_H - 134, mw, 4, 1.5, 4);
-  ctx.fillStyle = INK_MUTED;
-  ctx.font = `600 19px ${FONT_MONO}`;
+  drawDoubleRule(ctx, mx, PRINT_H - 134, mw, 5, 2, 4);
+  ctx.fillStyle = INK_DARK;
+  ctx.font = `600 21px ${FONT_MONO}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
   ctx.fillText(
-    'THE CHRONICLE ARCHIVE · PRINTED BY ROTARY OFFSET · VOL. CXIV NO. 314 · NOVEMBER 10, 1989',
+    `${edition.masthead.toUpperCase()}  ·  PRINTED BY ROTARY OFFSET  ·  ${edition.editionLine}  ·  ${edition.dateLine}`,
     mx + mw * 0.5,
-    PRINT_H - 110,
+    PRINT_H - 108,
   );
 }
 
@@ -1857,7 +2546,7 @@ function drawSweepPage(
     quote: string;
   }> = [
     {
-      folio: 'ARCHIVAL CHRONICLE · AUGUST 1961',
+      folio: 'AUGUST 1961 · SECTOR ARCHIVE',
       kicker: 'HISTORICAL BACKGROUND · SECTOR DIVIDE',
       headline: 'BARBED WIRE SPLITS BERLIN OVERNIGHT',
       subhead: 'Streets, Rail Lines, and Families Sealed Behind Concrete and Watchtowers',
@@ -1867,8 +2556,8 @@ function drawSweepPage(
       quote: '"A city halved in concrete waits twenty-eight winters for dawn."',
     },
     {
-      folio: 'ARCHIVAL CHRONICLE · OCTOBER 1989',
-      kicker: 'AUTUMN OF DEFIANCE · LEIPZIG',
+      folio: 'OCTOBER 1989 · LEIPZIG',
+      kicker: 'AUTUMN OF DEFIANCE · MONDAY VIGILS',
       headline: 'SEVENTY THOUSAND VOICES IN CANDLELIGHT',
       subhead: 'Peaceful Monday Marches Echo "Wir Sind Das Volk" Across Saxony',
       illus: 'crowd-celebration',
@@ -1877,7 +2566,7 @@ function drawSweepPage(
       quote: '"We are the people — no tanks can silence a city of candles."',
     },
     {
-      folio: 'ARCHIVAL CHRONICLE · 18:53 CET',
+      folio: '18:53 CET · PRESS CENTER',
       kicker: 'PRESS CENTER FLASH · MOHRENSTRASSE',
       headline: 'EFFECTIVE IMMEDIATELY, WITHOUT DELAY',
       subhead: 'Seven Improvised Words on Live Television Ignite a Historic Night',
@@ -1887,7 +2576,7 @@ function drawSweepPage(
       quote: '"Sofort, unverzüglich — immediately, without delay."',
     },
     {
-      folio: 'ARCHIVAL CHRONICLE · EUROPE 1989',
+      folio: 'EUROPE 1989 · GEOPOLITICS',
       kicker: 'CONTINENTAL SHIFT · BALTIC TO ADRIATIC',
       headline: 'THE IRON CURTAIN DISSOLVES IN INK',
       subhead: 'From Warsaw to Prague and Budapest, Postwar Borders Give Way',
@@ -1899,34 +2588,37 @@ function drawSweepPage(
   ];
 
   const cfg = configs[variantIndex % configs.length];
-  const mx = 52;
+  const mx = 48;
   const mw = SWEEP_W - mx * 2;
-  let y = 44;
+  let y = 38;
 
-  // Folio header
+  // Bold "The Daily News" running header + reverse-black folio tag
+  drawEngravedMasthead(ctx, edition.masthead, mx, y - 2, 390, 42, 28, 'left', false);
+
+  ctx.font = `600 14px ${FONT_MONO}`;
+  const folioW = ctx.measureText(cfg.folio).width + 24;
   ctx.fillStyle = INK_DARK;
-  ctx.font = `400 28px ${FONT_MASTHEAD}`;
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'top';
-  ctx.fillText(edition.masthead, mx, y);
-  ctx.font = `600 13px ${FONT_MONO}`;
-  ctx.textAlign = 'right';
-  ctx.fillText(cfg.folio, mx + mw, y + 10);
+  ctx.fillRect(mx + mw - folioW, y + 6, folioW, 30);
+  ctx.fillStyle = PAPER_WHITE;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(cfg.folio, mx + mw - folioW * 0.5, y + 22);
 
+  y += 50;
+  y += drawTripleRule(ctx, mx, y, mw, 5, 1.5, 2.5, 3) + 14;
+
+  // Bold inverted kicker badge
+  ctx.font = `700 16px ${FONT_CONDENSED}`;
+  const kw = ctx.measureText(cfg.kicker).width + 20;
+  ctx.fillStyle = INK_DARK;
+  ctx.fillRect(mx, y, kw, 28);
+  ctx.fillStyle = PAPER_WHITE;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(cfg.kicker, mx + 10, y + 15);
   y += 38;
-  drawDoubleRule(ctx, mx, y, mw, 3, 1, 3);
-  y += 16;
 
-  // Kicker
-  ctx.fillStyle = INK_DARK;
-  ctx.fillRect(mx, y, 310, 22);
-  ctx.fillStyle = PAPER_COLORS.base;
-  ctx.font = `700 13px ${FONT_CONDENSED}`;
-  ctx.textAlign = 'left';
-  ctx.fillText(cfg.kicker, mx + 8, y + 3);
-  y += 30;
-
-  // Big bold 90s headline
+  // Heavy bold headline
   ctx.fillStyle = INK_DARK;
   const hSize = drawFittedSingleLine(
     ctx,
@@ -1935,25 +2627,26 @@ function drawSweepPage(
     y,
     mw,
     (sz) => `700 ${sz}px ${FONT_CONDENSED}`,
-    66,
-    36,
+    74,
+    42,
     'left',
+    0.008,
   );
-  y += hSize + 8;
+  y += hSize + 10;
 
-  ctx.font = `italic 700 20px ${FONT_HEADLINE}`;
+  ctx.font = `italic 700 22px ${FONT_HEADLINE}`;
   ctx.fillStyle = INK_BODY;
-  const sub = drawWrappedText(ctx, cfg.subhead, mx, y, mw, 25, 2);
+  const sub = drawWrappedText(ctx, cfg.subhead, mx, y, mw, 28, 2);
   y = sub.endY + 14;
-  drawHairline(ctx, mx, y, mx + mw, y, 2, INK_DARK);
-  y += 16;
+  drawHairline(ctx, mx, y, mx + mw, y, 2.2, INK_DARK);
+  y += 18;
 
-  // Halftone plate
-  const plateH = 440;
-  drawIllustration(ctx, cfg.illus, mx, y, mw, plateH, 5);
-  y += plateH + 20;
+  // Double-framed high-contrast halftone plate
+  const plateH = 520;
+  drawIllustration(ctx, cfg.illus, mx, y, mw, plateH, 5, 3.5, 6);
+  y += plateH + 22;
 
-  // 3-column newsprint copy
+  // Crisp 2-column broadsheet copy matching the open spread density
   drawBodyColumns(
     ctx,
     null,
@@ -1962,14 +2655,20 @@ function drawSweepPage(
     mx,
     y,
     mw,
-    SWEEP_H - y - 64,
-    3,
-    14,
-    cfg.quote,
+    SWEEP_H - y - 72,
+    2,
+    20,
+    {
+      minFontSize: 16,
+      pullQuote: cfg.quote,
+      dropCapLines: 3,
+      colGap: 22,
+      allowOverflow: true,
+    },
   );
 
-  // Bottom rule
-  drawDoubleRule(ctx, mx, SWEEP_H - 48, mw, 1.5, 3, 3);
+  // Bottom folio rule
+  drawDoubleRule(ctx, mx, SWEEP_H - 52, mw, 3, 1.5, 3);
 }
 
 // ============================================================================
@@ -1984,22 +2683,22 @@ export async function createNewspaperPrintAssets(
 
   const anisotropy = Math.max(1, maxAnisotropy);
 
-  // 1. Front Cover (2048 x 2760)
+  // 1. Front Cover (2048 x 3344)
   const front = makeCanvas(PRINT_W, PRINT_H);
   drawFrontCover(front.ctx, edition);
 
-  // 2. Back Cover (2048 x 2760)
+  // 2. Back Cover (2048 x 3344)
   const back = makeCanvas(PRINT_W, PRINT_H);
   drawBackCover(back.ctx, edition);
 
-  // 3. Sweep Pages (4 x 1024 x 1380)
+  // 3. Sweep Pages (4 x 1024 x 1672)
   const sweepCanvases = [0, 1, 2, 3].map((i) => {
     const sw = makeCanvas(SWEEP_W, SWEEP_H);
     drawSweepPage(sw.ctx, edition, i);
     return sw.canvas;
   });
 
-  // 4. Left Spread Page (2048 x 2760) + Body Mask (1024 x 1380)
+  // 4. Left Spread Page (2048 x 3344) + Body Mask (1024 x 1672)
   const leftPrint = makeCanvas(PRINT_W, PRINT_H);
   const leftMask = makeCanvas(MASK_W, MASK_H);
   const leftMaskRec = createMaskRecorder(leftMask.ctx, MASK_W / PRINT_W);
@@ -2010,7 +2709,7 @@ export async function createNewspaperPrintAssets(
     drawNewspaperSection(leftPrint.ctx, leftMaskRec, sec, PRINT_W, PRINT_H);
   }
 
-  // 5. Right Spread Page (2048 x 2760) + Body Mask (1024 x 1380)
+  // 5. Right Spread Page (2048 x 3344) + Body Mask (1024 x 1672)
   const rightPrint = makeCanvas(PRINT_W, PRINT_H);
   const rightMask = makeCanvas(MASK_W, MASK_H);
   const rightMaskRec = createMaskRecorder(rightMask.ctx, MASK_W / PRINT_W);

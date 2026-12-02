@@ -1,19 +1,19 @@
 /* ==========================================================================
-   3D Historical Newspaper Presentation Space — Core UI & Overlay Styles
+   3D Historical Newspaper Presentation Space — Editorial & Cinema UI Styles
    ========================================================================== */
 
 :root {
   --ink-dark: #1a1815;
-  --paper-cream: #f2ead8;
+  --paper-cream: #f4eee1;
   --paper-aged: #e4d6b8;
   --gold-accent: #d9a74a;
-  --gold-soft: #ffd28a;
+  --gold-soft: #ffd592;
   --crimson: #d62828;
   --crimson-deep: #9e1b1b;
-  --glass-bg: rgba(15, 23, 34, 0.8);
-  --glass-bg-hover: rgba(24, 36, 52, 0.9);
-  --glass-border: rgba(242, 234, 216, 0.16);
-  --glass-shadow: 0 12px 32px rgba(5, 10, 18, 0.48), 0 1px 0 rgba(255, 255, 255, 0.06) inset;
+  --glass-bg: rgba(16, 12, 10, 0.8);
+  --glass-bg-hover: rgba(28, 20, 15, 0.9);
+  --glass-border: rgba(244, 238, 225, 0.16);
+  --glass-shadow: 0 12px 32px rgba(4, 3, 6, 0.56), 0 1px 0 rgba(255, 240, 210, 0.06) inset;
 
   --font-serif: 'Newsreader', 'Playfair Display', Georgia, serif;
   --font-display: 'Playfair Display', Georgia, serif;
@@ -35,7 +35,7 @@ body,
   margin: 0;
   padding: 0;
   overflow: hidden;
-  background-color: #0f1722;
+  background-color: #07060a;
   color: var(--paper-cream);
   font-family: var(--font-serif);
   -webkit-font-smoothing: antialiased;
@@ -80,6 +80,122 @@ body,
 button:focus-visible {
   outline: 2px solid var(--gold-soft);
   outline-offset: 3px;
+}
+
+/* ==========================================================================
+   Cinematic Overlays: Archival 35mm Grain + Hard-Cut Shutter Gleam
+   ========================================================================== */
+
+.cinema-film-grain {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  opacity: 0.04;
+  background-image:
+    radial-gradient(ellipse at center, transparent 58%, rgba(28, 16, 8, 0.92) 100%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23g)' opacity='0.85'/%3E%3C/svg%3E");
+  background-size: 100% 100%, 140px 140px;
+  mix-blend-mode: overlay;
+}
+
+.cinema-cut-flash {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 30;
+  opacity: 0;
+  will-change: opacity;
+  background: radial-gradient(
+    ellipse at 50% 48%,
+    rgba(255, 224, 168, 0.95) 0%,
+    rgba(217, 152, 68, 0.65) 52%,
+    rgba(30, 18, 10, 0.15) 100%
+  );
+}
+
+/* ==========================================================================
+   Left-Side "Open" & Right-Side "Close" Presenter Stage Action Buttons
+   ========================================================================== */
+
+.stage-action-btn {
+  position: fixed;
+  top: 50%;
+  z-index: 22;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 999px;
+  background: rgba(18, 13, 10, 0.42);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(217, 167, 74, 0.42);
+  box-shadow:
+    0 8px 24px rgba(4, 3, 6, 0.44),
+    0 1px 0 rgba(255, 226, 174, 0.14) inset;
+  color: var(--paper-cream);
+  font-family: var(--font-serif);
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 320ms ease,
+    transform 340ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 200ms ease,
+    border-color 200ms ease,
+    box-shadow 220ms ease;
+}
+
+.stage-open-btn {
+  left: 28px;
+  transform: translate(-12px, -50%);
+}
+
+.stage-close-btn {
+  right: 28px;
+  transform: translate(12px, -50%);
+}
+
+.stage-action-btn.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translate(0, -50%);
+}
+
+.stage-action-btn:hover {
+  background: rgba(28, 20, 14, 0.72);
+  border-color: rgba(255, 213, 146, 0.78);
+  color: #ffffff;
+  box-shadow:
+    0 10px 28px rgba(4, 3, 6, 0.56),
+    0 0 18px rgba(217, 167, 74, 0.24),
+    0 1px 0 rgba(255, 232, 186, 0.22) inset;
+}
+
+.stage-action-btn:active {
+  transform: translate(0, -50%) scale(0.97);
+}
+
+.stage-action-icon {
+  display: inline-flex;
+  width: 16px;
+  height: 16px;
+  color: var(--gold-soft);
+  flex-shrink: 0;
+}
+
+.stage-action-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.stage-action-label {
+  line-height: 1;
 }
 
 /* ==========================================================================
@@ -155,7 +271,7 @@ button:focus-visible {
   background: #e53232;
   box-shadow:
     0 4px 14px rgba(214, 40, 40, 0.65),
-    0 0 0 2px rgba(242, 234, 216, 0.9);
+    0 0 0 2px rgba(244, 238, 225, 0.9);
 }
 
 /* Active / Zoomed-In state -> morphs cleanly into high-contrast Exit (×) button */
@@ -175,7 +291,7 @@ button:focus-visible {
   border: 2px solid var(--crimson);
   box-shadow:
     0 6px 20px rgba(0, 0, 0, 0.62),
-    0 0 0 2px rgba(242, 234, 216, 0.85);
+    0 0 0 2px rgba(244, 238, 225, 0.85);
 }
 
 .hotspot-dot.is-active:hover .hotspot-core {
@@ -283,6 +399,100 @@ button:focus-visible {
 }
 
 /* ==========================================================================
+   On-Section Floating "Next · 02 ->" / "Overview" Directional Prompt Button
+   ========================================================================== */
+
+.hotspot-next-btn {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 16;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 14px 0 15px;
+  border-radius: 999px;
+  background: rgba(22, 16, 12, 0.78);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 213, 146, 0.52);
+  box-shadow:
+    0 10px 26px rgba(4, 3, 6, 0.56),
+    0 0 0 1px rgba(244, 238, 225, 0.14) inset;
+  color: var(--paper-cream);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  cursor: pointer;
+  will-change: transform, opacity;
+  transition:
+    opacity 240ms ease,
+    background-color 180ms ease,
+    border-color 180ms ease,
+    box-shadow 220ms ease;
+}
+
+.hotspot-next-btn.is-visible {
+  animation: hotspot-next-pulse 2.6s ease-in-out infinite;
+}
+
+.hotspot-next-btn:hover {
+  background: rgba(34, 24, 16, 0.92);
+  border-color: var(--gold-soft);
+  color: #ffffff;
+  box-shadow:
+    0 12px 30px rgba(4, 3, 6, 0.64),
+    0 0 18px rgba(217, 167, 74, 0.34);
+  animation: none;
+}
+
+.hotspot-next-btn.is-overview {
+  border-color: rgba(244, 238, 225, 0.42);
+}
+
+.hotspot-next-label {
+  line-height: 1;
+}
+
+.hotspot-next-icon {
+  display: inline-flex;
+  width: 14px;
+  height: 14px;
+  color: var(--gold-soft);
+  transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.hotspot-next-svg {
+  width: 100%;
+  height: 100%;
+}
+
+.hotspot-next-btn:hover:not(.is-overview) .hotspot-next-icon {
+  transform: translateX(3px);
+}
+
+.hotspot-next-btn.is-overview:hover .hotspot-next-icon {
+  transform: rotate(-28deg);
+}
+
+@keyframes hotspot-next-pulse {
+  0%,
+  100% {
+    box-shadow:
+      0 10px 26px rgba(4, 3, 6, 0.56),
+      0 0 0 0 rgba(217, 167, 74, 0.28);
+  }
+  50% {
+    box-shadow:
+      0 10px 26px rgba(4, 3, 6, 0.56),
+      0 0 0 6px rgba(217, 167, 74, 0);
+  }
+}
+
+/* ==========================================================================
    Presentation HUD Bar & Hints
    ========================================================================== */
 
@@ -296,6 +506,7 @@ button:focus-visible {
   position: fixed;
   left: 50%;
   bottom: 20px;
+  z-index: 25;
   transform: translateX(-50%);
   display: inline-flex;
   align-items: center;
@@ -329,7 +540,7 @@ button:focus-visible {
 .hud-divider {
   width: 1px;
   height: 18px;
-  background: rgba(242, 234, 216, 0.16);
+  background: rgba(244, 238, 225, 0.16);
   flex-shrink: 0;
 }
 
@@ -347,6 +558,11 @@ button:focus-visible {
   box-shadow: 0 0 8px rgba(217, 167, 74, 0.75);
   flex-shrink: 0;
   transition: background-color 260ms ease, box-shadow 260ms ease;
+}
+
+.hud-phase-dot.is-ready {
+  background: var(--gold-soft);
+  box-shadow: 0 0 10px rgba(255, 213, 146, 0.9);
 }
 
 .hud-phase-dot.is-interactive {
@@ -397,8 +613,8 @@ button:focus-visible {
 }
 
 .hud-btn:hover:not(:disabled) {
-  background: rgba(242, 234, 216, 0.12);
-  border-color: rgba(242, 234, 216, 0.18);
+  background: rgba(244, 238, 225, 0.12);
+  border-color: rgba(244, 238, 225, 0.18);
 }
 
 .hud-btn:disabled {
@@ -416,18 +632,18 @@ button:focus-visible {
 }
 
 .hud-btn-accent {
-  background: rgba(217, 167, 74, 0.18);
-  border-color: rgba(217, 167, 74, 0.45);
+  background: rgba(217, 167, 74, 0.2);
+  border-color: rgba(217, 167, 74, 0.48);
   color: var(--gold-soft);
 }
 
 .hud-btn-accent:hover:not(:disabled) {
-  background: rgba(217, 167, 74, 0.3);
-  border-color: rgba(255, 210, 138, 0.7);
+  background: rgba(217, 167, 74, 0.32);
+  border-color: rgba(255, 213, 146, 0.72);
 }
 
 .hud-btn-ghost {
-  color: rgba(242, 234, 216, 0.72);
+  color: rgba(244, 238, 225, 0.76);
 }
 
 .hud-btn-svg {
@@ -446,7 +662,7 @@ button:focus-visible {
   font-family: var(--font-mono);
   font-size: 12px;
   font-weight: 600;
-  color: rgba(242, 234, 216, 0.72);
+  color: rgba(244, 238, 225, 0.76);
   min-width: 34px;
   text-align: center;
   transition: color 180ms ease;
@@ -458,10 +674,10 @@ button:focus-visible {
 
 /* Pace Segmented Selector */
 .hud-pace {
-  background: rgba(8, 13, 21, 0.55);
+  background: rgba(8, 6, 5, 0.56);
   padding: 2px;
   border-radius: 999px;
-  border: 1px solid rgba(242, 234, 216, 0.1);
+  border: 1px solid rgba(244, 238, 225, 0.1);
   gap: 2px;
 }
 
@@ -471,7 +687,7 @@ button:focus-visible {
   border: none;
   border-radius: 999px;
   background: transparent;
-  color: rgba(242, 234, 216, 0.68);
+  color: rgba(244, 238, 225, 0.72);
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 600;
@@ -486,7 +702,7 @@ button:focus-visible {
 }
 
 .hud-pace-btn.is-active {
-  background: rgba(217, 167, 74, 0.28);
+  background: rgba(217, 167, 74, 0.3);
   color: var(--gold-soft);
 }
 
@@ -495,17 +711,18 @@ button:focus-visible {
   position: fixed;
   right: 20px;
   bottom: 20px;
+  z-index: 25;
   display: inline-flex;
   align-items: center;
   gap: 6px;
   height: 32px;
   padding: 0 12px;
   border-radius: 999px;
-  background: rgba(15, 23, 34, 0.62);
+  background: rgba(18, 13, 10, 0.64);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  border: 1px solid rgba(242, 234, 216, 0.18);
-  color: rgba(242, 234, 216, 0.82);
+  border: 1px solid rgba(244, 238, 225, 0.18);
+  color: rgba(244, 238, 225, 0.86);
   font-family: var(--font-serif);
   font-size: 12px;
   font-weight: 600;
@@ -528,16 +745,17 @@ button:focus-visible {
   position: fixed;
   left: 50%;
   bottom: 72px;
+  z-index: 24;
   display: inline-flex;
   align-items: center;
   gap: 8px;
   padding: 7px 14px;
   border-radius: 999px;
-  background: rgba(15, 23, 34, 0.76);
+  background: rgba(16, 12, 10, 0.78);
   backdrop-filter: blur(10px);
   -webkit-backdrop-filter: blur(10px);
-  border: 1px solid rgba(242, 234, 216, 0.16);
-  color: rgba(242, 234, 216, 0.9);
+  border: 1px solid rgba(244, 238, 225, 0.16);
+  color: rgba(244, 238, 225, 0.92);
   font-family: var(--font-serif);
   font-size: 12.5px;
   letter-spacing: 0.01em;
@@ -579,12 +797,24 @@ button:focus-visible {
   .hud-hint.is-visible {
     transform: translate(-50%, 0);
   }
+
+  .stage-open-btn {
+    left: 16px;
+  }
+
+  .stage-close-btn {
+    right: 16px;
+  }
 }
 
 /* Respect reduced motion preferences */
 @media (prefers-reduced-motion: reduce) {
-  .hotspot-pulse {
+  .hotspot-pulse,
+  .hotspot-next-btn.is-visible {
     animation: none;
+  }
+
+  .hotspot-pulse {
     opacity: 0.35;
   }
 
@@ -592,6 +822,9 @@ button:focus-visible {
   .hotspot-core,
   .hotspot-exit-svg,
   .hotspot-tooltip,
+  .hotspot-next-btn,
+  .hotspot-next-icon,
+  .stage-action-btn,
   .hud-bar,
   .hud-hint {
     transition-duration: 0.01ms !important;

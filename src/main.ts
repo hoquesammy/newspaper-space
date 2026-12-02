@@ -1,7 +1,7 @@
 import './ui/styles.css';
 
 import { NEWSPAPER_EDITION } from './data/newspaperContent';
-import { TIMING, evaluateTimeline } from './config/timing';
+import { TIMING, evaluateStageTimeline } from './config/timing';
 import { createPaperTextures } from './textures/paperTexture';
 import { createNewspaperPrintAssets } from './textures/newspaperCanvas';
 import { SceneManager } from './scene/SceneManager';
@@ -11,10 +11,12 @@ import { Atmosphere } from './scene/Atmosphere';
 import { SpaceCamera } from './interaction/SpaceCamera';
 import { HotspotOverlay } from './interaction/HotspotOverlay';
 import { PresentationHUD } from './ui/PresentationHUD';
-import type { NewspaperSection, TimelineState } from './types';
+import type { NewspaperSection, PresentationStage, TimelineState } from './types';
 
 interface NewspaperSpaceDebugAPI {
-  seek: (seconds: number) => void;
+  setStage: (stage: PresentationStage, stageSeconds?: number) => void;
+  open: () => void;
+  close: () => void;
   pause: () => void;
   play: () => void;
   setSpeed: (speed: number) => void;
@@ -23,12 +25,14 @@ interface NewspaperSpaceDebugAPI {
   resetOverview: () => void;
   replay: () => void;
   getState: () => {
+    stage: PresentationStage;
+    stageTime: number;
     time: number;
+    cameraShot: 1 | 2;
     paused: boolean;
     speed: number;
-    phase: TimelineState['phase'];
     activeSectionId: string | null;
-    readability: number;
+    sectionClarities: number[];
     cameraPosition: [number, number, number];
   };
 }
@@ -53,7 +57,7 @@ async function bootstrap(): Promise<void> {
     orderedSections.map((section) => [section.id, section]),
   );
 
-  // 1. Core renderer, lighting rig & spatial camera
+  // 1. Core renderer, twin brown/yellow point-light rig & two-shot spatial camera
   const sceneManager = new SceneManager({
     canvas,
     width: window.innerWidth,
@@ -62,12 +66,12 @@ async function bootstrap(): Promise<void> {
   const spaceCamera = new SpaceCamera(canvas);
   spaceCamera.resize(window.innerWidth, window.innerHeight);
 
-  // 2. Procedural aged newsprint & high-DPI 1990s broadsheet canvases
+  // 2. Crisp white archival newsprint textures & bold "The Daily News" print canvases
   const maxAnisotropy = Math.min(sceneManager.renderer.capabilities.getMaxAnisotropy(), 16);
   const paperTextures = createPaperTextures();
   const printAssets = await createNewspaperPrintAssets(NEWSPAPER_EDITION, maxAnisotropy);
 
-  // 3. 3D scene assemblies (pure floating space — no table underneath)
+  // 3. 3D scene assemblies (pure atmospheric space — twin lamps & volumetric cones)
   const newspaperRig = new NewspaperRig({
     edition: NEWSPAPER_EDITION,
     paperTextures,
@@ -75,10 +79,10 @@ async function bootstrap(): Promise<void> {
   });
   const floatingText = new FloatingHistoryText({
     phrases: NEWSPAPER_EDITION.floatingPhrases,
-    aroundCount: 24,
-    underCount: 16,
+    aroundCount: 22,
+    underCount: 14,
   });
-  const atmosphere = new Atmosphere(220);
+  const atmosphere = new Atmosphere(160);
 
   sceneManager.add(
     newspaperRig.group,
@@ -86,21 +90,73 @@ async function bootstrap(): Promise<void> {
     atmosphere.group,
   );
 
-  // 4. Timeline & playback state
-  let timelineTime = 0;
+  // 4. Presenter-controlled stage state machine
+  let stage: PresentationStage = 'flyIn';
+  let stageTime = 0;
+  let totalClock = 0;
   let elapsedRealTime = 0;
   let playbackSpeed = 1;
   let isPaused = false;
-  let latestTimeline: TimelineState = evaluateTimeline(0, orderedSections.length);
+  let latestTimeline: TimelineState = evaluateStageTimeline(
+    stage,
+    stageTime,
+    totalClock,
+    orderedSections.length,
+  );
 
-  const ensureInteractive = (): void => {
-    if (timelineTime < TIMING.totalIntroDuration) {
-      timelineTime = TIMING.totalIntroDuration;
-    }
+  // Per-section target-directed clarity array (0 = blurred, 1 = razor-sharp)
+  // Ordered to match edition.sections index (0..2 left page, 3..5 right page)
+  const sectionClarities: number[] = new Array(NEWSPAPER_EDITION.sections.length).fill(0);
+
+  // Subtle interactive twin-lamp parallax driven by desktop pointer movement
+  let targetParallaxX = 0;
+  let targetParallaxY = 0;
+  let currentParallaxX = 0;
+  let currentParallaxY = 0;
+
+  const handlePointerMove = (e: PointerEvent): void => {
+    const w = Math.max(1, window.innerWidth);
+    const h = Math.max(1, window.innerHeight);
+    targetParallaxX = (e.clientX / w) * 2 - 1;
+    targetParallaxY = -((e.clientY / h) * 2 - 1);
+  };
+  window.addEventListener('pointermove', handlePointerMove, { passive: true });
+
+  const openNewspaper = (): void => {
+    if (stage === 'opening' || stage === 'openInteractive') return;
+    stage = 'opening';
+    stageTime = 0;
+    isPaused = false;
+  };
+
+  const closeNewspaper = (): void => {
+    if (stage !== 'openInteractive') return;
+    spaceCamera.exitFocus();
+    stage = 'closing';
+    stageTime = 0;
+    isPaused = false;
+  };
+
+  const skipToOpenInteractive = (): void => {
+    stage = 'openInteractive';
+    stageTime = 0;
+    isPaused = false;
+    spaceCamera.resetOverview();
+  };
+
+  const replayIntro = (): void => {
+    stage = 'flyIn';
+    stageTime = 0;
+    totalClock = 0;
+    isPaused = false;
+    sectionClarities.fill(0);
+    spaceCamera.resetForReplay();
   };
 
   const stepSection = (delta: 1 | -1): void => {
-    ensureInteractive();
+    if (stage !== 'openInteractive') {
+      skipToOpenInteractive();
+    }
     const activeId = spaceCamera.getActiveSectionId();
     if (!activeId) {
       const target = delta > 0 ? orderedSections[0] : orderedSections[orderedSections.length - 1];
@@ -117,34 +173,35 @@ async function bootstrap(): Promise<void> {
     if (nextSection) spaceCamera.focusSection(nextSection);
   };
 
-  const replayIntro = (): void => {
-    timelineTime = 0;
-    isPaused = false;
-    spaceCamera.resetForReplay();
-  };
-
-  // 5. Red-dot hotspot overlay & desktop presentation HUD
+  // 5. Red-dot hotspot overlay (with on-section Next button) & presenter HUD (with Open/Close buttons)
   const hotspotOverlay = new HotspotOverlay(hotspotLayer, orderedSections, {
     onSelect: (section) => {
-      ensureInteractive();
+      if (stage !== 'openInteractive') {
+        skipToOpenInteractive();
+      }
       spaceCamera.focusSection(section);
     },
     onExit: () => {
       spaceCamera.exitFocus();
+    },
+    onNext: () => {
+      stepSection(1);
     },
   });
 
   const hud = new PresentationHUD(
     hudLayer,
     {
+      onOpenNewspaper: openNewspaper,
+      onCloseNewspaper: closeNewspaper,
       onReplay: replayIntro,
-      onSkipIntro: () => {
-        timelineTime = TIMING.totalIntroDuration;
-        isPaused = false;
-      },
+      onSkipIntro: skipToOpenInteractive,
       onResetView: () => {
-        ensureInteractive();
-        spaceCamera.resetOverview();
+        if (stage !== 'openInteractive') {
+          skipToOpenInteractive();
+        } else {
+          spaceCamera.resetOverview();
+        }
       },
       onExitFocus: () => {
         spaceCamera.exitFocus();
@@ -168,29 +225,67 @@ async function bootstrap(): Promise<void> {
   };
   window.addEventListener('resize', handleResize);
 
-  // 7. Helper to render one deterministic frame (used both by RAF and debug API)
+  // 7. Deterministic single-frame render & state step
   const renderStep = (dt: number): void => {
     if (!isPaused) {
-      timelineTime += dt * playbackSpeed;
+      const scaledDt = dt * playbackSpeed;
+      stageTime += scaledDt;
+      totalClock += scaledDt;
+
+      // Stage transitions
+      if (stage === 'flyIn' && stageTime >= TIMING.flyInDuration) {
+        // HARD CUT from Shot 1 (Fly-In) -> Shot 2 (Closed Ready)
+        stage = 'closedReady';
+        stageTime = 0;
+      } else if (stage === 'opening' && stageTime >= TIMING.openingTotalDuration) {
+        stage = 'openInteractive';
+        stageTime = 0;
+      } else if (stage === 'closing' && stageTime >= TIMING.closingDuration) {
+        // Return cleanly to closedReady without re-triggering the Shot 1 -> Shot 2 cut flash
+        stage = 'closedReady';
+        stageTime = TIMING.cutFlashDuration + 0.05;
+      }
     }
     elapsedRealTime += dt;
 
-    latestTimeline = evaluateTimeline(timelineTime, orderedSections.length);
+    // Smooth twin-lamp micro-parallax
+    const parallaxAlpha = 1 - Math.exp(-4.5 * dt);
+    currentParallaxX += (targetParallaxX - currentParallaxX) * parallaxAlpha;
+    currentParallaxY += (targetParallaxY - currentParallaxY) * parallaxAlpha;
+    sceneManager.setLampParallax(currentParallaxX, currentParallaxY);
+    const lampPositions = sceneManager.getLampPositions();
 
-    // Update spatial camera first so readability & projection match this exact frame
+    latestTimeline = evaluateStageTimeline(
+      stage,
+      stageTime,
+      totalClock,
+      orderedSections.length,
+    );
+
+    // Update two-shot & interactive spatial camera
     spaceCamera.update(dt, latestTimeline);
 
-    const activeId = spaceCamera.getActiveSectionId();
+    const activeId = stage === 'openInteractive' ? spaceCamera.getActiveSectionId() : null;
     const activeSection = activeId ? (sectionById.get(activeId) ?? null) : null;
-    const readability = spaceCamera.getReadabilityFactor();
+
+    // Target-directed per-section clarity: ONLY the actively selected section unblurs!
+    const clarityAlpha = 1 - Math.exp(-7.5 * dt);
+    for (let i = 0; i < NEWSPAPER_EDITION.sections.length; i++) {
+      const sec = NEWSPAPER_EDITION.sections[i];
+      const targetClarity = activeId !== null && sec.id === activeId ? 1.0 : 0.0;
+      sectionClarities[i] += (targetClarity - sectionClarities[i]) * clarityAlpha;
+      if (sectionClarities[i] < 0.001) sectionClarities[i] = 0;
+      if (sectionClarities[i] > 0.999) sectionClarities[i] = 1;
+    }
 
     newspaperRig.update(
       latestTimeline,
-      readability,
+      sectionClarities,
       activeSection ? { page: activeSection.page, rect: activeSection.rect } : null,
+      lampPositions,
     );
     floatingText.update(latestTimeline);
-    atmosphere.update(elapsedRealTime, latestTimeline);
+    atmosphere.update(elapsedRealTime, latestTimeline, lampPositions);
 
     sceneManager.render(spaceCamera.camera);
 
@@ -198,21 +293,26 @@ async function bootstrap(): Promise<void> {
     hud.update(latestTimeline, activeSection ? activeSection.order : null, orderedSections.length);
   };
 
-  // Expose lightweight director/verification API on window
+  // Expose director / verification API on window
   window.__newspaperSpace = {
-    seek: (seconds: number) => {
-      timelineTime = Math.max(0, seconds);
-      if (timelineTime < TIMING.totalIntroDuration) {
+    setStage: (nextStage: PresentationStage, stageSeconds = 0) => {
+      stage = nextStage;
+      stageTime = Math.max(0, stageSeconds);
+      if (nextStage === 'flyIn') {
         spaceCamera.resetForReplay();
+        sectionClarities.fill(0);
+      } else if (nextStage === 'openInteractive') {
+        spaceCamera.resetOverview();
       }
-      // Step several small ticks so damped camera settles cleanly onto the sought timestamp
       const wasPaused = isPaused;
       isPaused = true;
-      for (let i = 0; i < 45; i++) {
+      for (let i = 0; i < 40; i++) {
         renderStep(1 / 60);
       }
       isPaused = wasPaused;
     },
+    open: openNewspaper,
+    close: closeNewspaper,
     pause: () => {
       isPaused = true;
     },
@@ -226,24 +326,26 @@ async function bootstrap(): Promise<void> {
     focusSection: (id: string) => {
       const section = sectionById.get(id);
       if (!section) return;
-      ensureInteractive();
+      if (stage !== 'openInteractive') skipToOpenInteractive();
       spaceCamera.focusSection(section);
     },
     exitFocus: () => {
       spaceCamera.exitFocus();
     },
     resetOverview: () => {
-      ensureInteractive();
-      spaceCamera.resetOverview();
+      if (stage !== 'openInteractive') skipToOpenInteractive();
+      else spaceCamera.resetOverview();
     },
     replay: replayIntro,
     getState: () => ({
-      time: Number(timelineTime.toFixed(2)),
+      stage,
+      stageTime: Number(stageTime.toFixed(2)),
+      time: Number(totalClock.toFixed(2)),
+      cameraShot: latestTimeline.cameraShot,
       paused: isPaused,
       speed: playbackSpeed,
-      phase: latestTimeline.phase,
       activeSectionId: spaceCamera.getActiveSectionId(),
-      readability: Number(spaceCamera.getReadabilityFactor().toFixed(3)),
+      sectionClarities: sectionClarities.map((v) => Number(v.toFixed(2))),
       cameraPosition: [
         Number(spaceCamera.camera.position.x.toFixed(2)),
         Number(spaceCamera.camera.position.y.toFixed(2)),
@@ -263,7 +365,6 @@ async function bootstrap(): Promise<void> {
     renderStep(dt);
   };
 
-  // Paint initial frame immediately, then launch loop
   renderStep(1 / 60);
   rafId = window.requestAnimationFrame(tick);
 
@@ -271,6 +372,7 @@ async function bootstrap(): Promise<void> {
   window.addEventListener('beforeunload', () => {
     window.cancelAnimationFrame(rafId);
     window.removeEventListener('resize', handleResize);
+    window.removeEventListener('pointermove', handlePointerMove);
     hotspotOverlay.dispose();
     hud.dispose();
     spaceCamera.dispose();
@@ -284,5 +386,5 @@ async function bootstrap(): Promise<void> {
 }
 
 bootstrap().catch((err) => {
-  console.error('Failed to initialize Historical Newspaper Space:', err);
+  console.error('Failed to initialize The Daily News 3D Space:', err);
 });

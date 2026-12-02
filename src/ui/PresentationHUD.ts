@@ -1,6 +1,8 @@
 import type { AnimationPhase, TimelineState } from '../types';
 
 export interface PresentationHUDCallbacks {
+  onOpenNewspaper: () => void;
+  onCloseNewspaper: () => void;
   onReplay: () => void;
   onSkipIntro: () => void;
   onResetView: () => void;
@@ -11,17 +13,18 @@ export interface PresentationHUDCallbacks {
 }
 
 const PHASE_LABELS: Record<AnimationPhase, string> = {
-  drop: 'Fly-In',
-  hold: 'Hold',
-  sweep: 'Page Sweep',
-  settle: 'Settle',
-  reveal: 'Ink Reveal',
-  interactive: 'Explore · Drag & Zoom',
+  flyIn: 'Shot 1 · Fly-In',
+  closedReady: 'Ready · Click Open',
+  opening: 'Opening Spread',
+  openInteractive: 'Present · Click Red Dots',
+  closing: 'Closing Edition',
 };
 
 const PACE_OPTIONS = [0.75, 1, 1.25, 1.5] as const;
 
 const ICONS = {
+  openBook: `<svg viewBox="0 0 18 18" fill="none" aria-hidden="true"><path d="M9 4.5C7.3 3.4 4.8 3.2 2.5 3.8v9.9c2.3-.6 4.8-.4 6.5.7m0-9.9c1.7-1.1 4.2-1.3 6.5-.7v9.9c-2.3-.6-4.8-.4-6.5.7m0-9.9v9.9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  closeBook: `<svg viewBox="0 0 18 18" fill="none" aria-hidden="true"><rect x="4" y="3" width="10" height="12" rx="1.4" stroke="currentColor" stroke-width="1.5"/><path d="M6.8 3v12" stroke="currentColor" stroke-width="1.35"/><path d="M9.4 6.7h2.4M9.4 9.2h2.4" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/></svg>`,
   replay: `<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3 8a5 5 0 1 0 1.4-3.48L3 6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M3 2.75V6h3.25" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
   skip: `<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3.5 3.75L9.25 8L3.5 12.25V3.75Z" fill="currentColor"/><path d="M11.5 3.75V12.25" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`,
   overview: `<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><rect x="2.25" y="3.5" width="11.5" height="9" rx="1.2" stroke="currentColor" stroke-width="1.5"/><path d="M8 3.5V12.5" stroke="currentColor" stroke-width="1.3"/></svg>`,
@@ -36,6 +39,10 @@ export class PresentationHUD {
   private readonly callbacks: PresentationHUDCallbacks;
 
   private readonly root: HTMLDivElement;
+  private readonly filmGrainOverlay: HTMLDivElement;
+  private readonly cutFlashOverlay: HTMLDivElement;
+  private readonly openStageBtn: HTMLButtonElement;
+  private readonly closeStageBtn: HTMLButtonElement;
   private readonly bar: HTMLElement;
   private readonly phaseDot: HTMLSpanElement;
   private readonly phaseLabelEl: HTMLSpanElement;
@@ -53,12 +60,16 @@ export class PresentationHUD {
   private currentSpeed: number;
   private hintDismissed = false;
   private isInteractiveNow = false;
+  private canOpenNow = false;
 
   // Cached render values to avoid redundant DOM writes at 60fps
   private lastPhase: AnimationPhase | null = null;
   private lastClockText = '';
   private lastInteractive: boolean | null = null;
   private lastSectionBadge = '';
+  private lastCanOpen: boolean | null = null;
+  private lastCanCloseVisible: boolean | null = null;
+  private lastCutFlash = -1;
 
   constructor(
     container: HTMLElement,
@@ -72,13 +83,54 @@ export class PresentationHUD {
     this.root = document.createElement('div');
     this.root.className = 'hud-root';
 
-    // 1. Subtle bottom-left interaction hint pill
+    // 0. Non-interactive subtle archival 35mm film grain & Shot 1 -> Shot 2 shutter gleam
+    this.filmGrainOverlay = document.createElement('div');
+    this.filmGrainOverlay.className = 'cinema-film-grain';
+    this.filmGrainOverlay.setAttribute('aria-hidden', 'true');
+
+    this.cutFlashOverlay = document.createElement('div');
+    this.cutFlashOverlay.className = 'cinema-cut-flash';
+    this.cutFlashOverlay.setAttribute('aria-hidden', 'true');
+
+    // 1. Left-side "Open" stage action button (visible in closedReady)
+    this.openStageBtn = document.createElement('button');
+    this.openStageBtn.type = 'button';
+    this.openStageBtn.className = 'stage-action-btn stage-open-btn';
+    this.openStageBtn.setAttribute('aria-label', 'Open newspaper spread (Space or Enter)');
+    this.openStageBtn.setAttribute('aria-hidden', 'true');
+    this.openStageBtn.tabIndex = -1;
+    this.openStageBtn.innerHTML = `<span class="stage-action-icon" aria-hidden="true">${ICONS.openBook}</span><span class="stage-action-label">Open</span>`;
+    this.openStageBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (this.canOpenNow) {
+        this.callbacks.onOpenNewspaper();
+      }
+    });
+    this.openStageBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.openStageBtn.addEventListener('dblclick', (e) => e.stopPropagation());
+
+    // 2. Right-side "Close" stage action button (visible in openInteractive global overview)
+    this.closeStageBtn = document.createElement('button');
+    this.closeStageBtn.type = 'button';
+    this.closeStageBtn.className = 'stage-action-btn stage-close-btn';
+    this.closeStageBtn.setAttribute('aria-label', 'Close newspaper spread');
+    this.closeStageBtn.setAttribute('aria-hidden', 'true');
+    this.closeStageBtn.tabIndex = -1;
+    this.closeStageBtn.innerHTML = `<span class="stage-action-label">Close</span><span class="stage-action-icon" aria-hidden="true">${ICONS.closeBook}</span>`;
+    this.closeStageBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.callbacks.onCloseNewspaper();
+    });
+    this.closeStageBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+    this.closeStageBtn.addEventListener('dblclick', (e) => e.stopPropagation());
+
+    // 3. Subtle centered interaction hint pill (shown in openInteractive before first section click)
     this.hintPill = document.createElement('div');
     this.hintPill.className = 'hud-hint';
     this.hintPill.setAttribute('role', 'status');
-    this.hintPill.innerHTML = `<span class="hud-hint-dot" aria-hidden="true"></span><span>Click any red dot to zoom &amp; read · Drag to pan · Scroll to zoom</span>`;
+    this.hintPill.innerHTML = `<span class="hud-hint-dot" aria-hidden="true"></span><span>Click any red dot to reveal &amp; read · Drag to pan · Scroll to zoom</span>`;
 
-    // 2. Main floating glass presentation bar
+    // 4. Main floating glass presentation bar
     this.bar = document.createElement('nav');
     this.bar.className = 'hud-bar';
     this.bar.setAttribute('aria-label', 'Presentation controls');
@@ -93,7 +145,7 @@ export class PresentationHUD {
 
     this.phaseLabelEl = document.createElement('span');
     this.phaseLabelEl.className = 'hud-phase-label';
-    this.phaseLabelEl.textContent = PHASE_LABELS.drop;
+    this.phaseLabelEl.textContent = PHASE_LABELS.flyIn;
 
     this.clockEl = document.createElement('span');
     this.clockEl.className = 'hud-clock';
@@ -132,7 +184,6 @@ export class PresentationHUD {
       'Overview',
       'Reset camera to full newspaper overview (0)',
       () => {
-        this.dismissHint();
         this.callbacks.onResetView();
       },
       'hud-btn',
@@ -218,7 +269,7 @@ export class PresentationHUD {
       hideBtn,
     );
 
-    // 3. Discreet floating restore pill when HUD is hidden
+    // 5. Discreet floating restore pill when HUD is hidden
     this.showHudBtn = this.createIconButton(
       ICONS.showHud,
       'Controls',
@@ -228,12 +279,18 @@ export class PresentationHUD {
     );
     this.showHudBtn.hidden = true;
 
-    this.root.append(this.hintPill, this.bar, this.showHudBtn);
+    this.root.append(
+      this.filmGrainOverlay,
+      this.cutFlashOverlay,
+      this.openStageBtn,
+      this.closeStageBtn,
+      this.hintPill,
+      this.bar,
+      this.showHudBtn,
+    );
     this.container.appendChild(this.root);
 
     window.addEventListener('keydown', this.handleKeyDown);
-    window.addEventListener('pointerdown', this.handleFirstInteraction, { passive: true });
-    window.addEventListener('wheel', this.handleFirstInteraction, { passive: true });
   }
 
   public update(
@@ -242,13 +299,43 @@ export class PresentationHUD {
     totalSections: number,
   ): void {
     this.isInteractiveNow = timeline.isInteractive;
+    this.canOpenNow = timeline.canOpen;
 
+    // 1. Subtle hard-cut film shutter gleam (max opacity 0.22)
+    const flashOpacity = Math.min(0.22, Math.max(0, timeline.cutFlash * 0.22));
+    const roundedFlash = Math.round(flashOpacity * 1000) / 1000;
+    if (this.lastCutFlash !== roundedFlash) {
+      this.lastCutFlash = roundedFlash;
+      this.cutFlashOverlay.style.opacity = roundedFlash > 0.001 ? roundedFlash.toFixed(3) : '0';
+    }
+
+    // 2. Left-side Open button visibility (only in closedReady when canOpen is true)
+    if (this.lastCanOpen !== timeline.canOpen) {
+      this.lastCanOpen = timeline.canOpen;
+      this.openStageBtn.classList.toggle('is-visible', timeline.canOpen);
+      this.openStageBtn.setAttribute('aria-hidden', timeline.canOpen ? 'false' : 'true');
+      this.openStageBtn.tabIndex = timeline.canOpen ? 0 : -1;
+    }
+
+    // 3. Right-side Close button visibility (only in openInteractive global overview)
+    const canCloseVisible = timeline.canClose && activeSectionOrder === null;
+    if (this.lastCanCloseVisible !== canCloseVisible) {
+      this.lastCanCloseVisible = canCloseVisible;
+      this.closeStageBtn.classList.toggle('is-visible', canCloseVisible);
+      this.closeStageBtn.setAttribute('aria-hidden', canCloseVisible ? 'false' : 'true');
+      this.closeStageBtn.tabIndex = canCloseVisible ? 0 : -1;
+    }
+
+    // 4. Phase label & indicator dot
     if (this.lastPhase !== timeline.phase) {
       this.lastPhase = timeline.phase;
       this.phaseLabelEl.textContent = PHASE_LABELS[timeline.phase];
-      this.phaseDot.classList.toggle('is-interactive', timeline.phase === 'interactive');
+      this.phaseDot.classList.toggle('is-interactive', timeline.phase === 'openInteractive');
+      this.phaseDot.classList.toggle('is-ready', timeline.phase === 'closedReady');
+      this.skipBtn.hidden = timeline.isInteractive || timeline.phase === 'closing';
     }
 
+    // 5. Clock text
     const clampedTime = Math.min(timeline.time, 999.9);
     const clockText = `${clampedTime < 10 ? '0' : ''}${clampedTime.toFixed(1)}s`;
     if (this.lastClockText !== clockText) {
@@ -256,23 +343,20 @@ export class PresentationHUD {
       this.clockEl.textContent = clockText;
     }
 
+    // 6. Interactive controls enablement & hint pill
     if (this.lastInteractive !== timeline.isInteractive) {
       this.lastInteractive = timeline.isInteractive;
-      this.skipBtn.hidden = timeline.isInteractive;
       this.overviewBtn.disabled = !timeline.isInteractive;
       this.prevBtn.disabled = !timeline.isInteractive;
       this.nextBtn.disabled = !timeline.isInteractive;
-
-      this.hintPill.classList.toggle(
-        'is-visible',
-        timeline.isInteractive && !this.hintDismissed && !this.hudHidden,
-      );
+      this.syncHintVisibility(activeSectionOrder);
     }
 
-    if (activeSectionOrder !== null) {
+    if (activeSectionOrder !== null && !this.hintDismissed) {
       this.dismissHint();
     }
 
+    // 7. Section stepper badge
     const badgeText =
       activeSectionOrder !== null ? `${activeSectionOrder}/${totalSections}` : `–/${totalSections}`;
     if (this.lastSectionBadge !== badgeText) {
@@ -295,17 +379,21 @@ export class PresentationHUD {
     this.hudHidden = !this.hudHidden;
     this.bar.classList.toggle('is-hidden', this.hudHidden);
     this.showHudBtn.hidden = !this.hudHidden;
-    this.hintPill.classList.toggle(
-      'is-visible',
-      this.isInteractiveNow && !this.hintDismissed && !this.hudHidden,
-    );
+    this.syncHintVisibility(null);
   }
 
   public dispose(): void {
     window.removeEventListener('keydown', this.handleKeyDown);
-    window.removeEventListener('pointerdown', this.handleFirstInteraction);
-    window.removeEventListener('wheel', this.handleFirstInteraction);
     this.root.remove();
+  }
+
+  private syncHintVisibility(activeSectionOrder: number | null): void {
+    const show =
+      this.isInteractiveNow &&
+      activeSectionOrder === null &&
+      !this.hintDismissed &&
+      !this.hudHidden;
+    this.hintPill.classList.toggle('is-visible', show);
   }
 
   private dismissHint(): void {
@@ -328,8 +416,8 @@ export class PresentationHUD {
     btn.setAttribute('aria-label', ariaLabel);
     btn.title = ariaLabel;
     btn.innerHTML = label
-      ? `<span class="hud-btn-svg">${svgMarkup}</span><span class="hud-btn-label">${label}</span>`
-      : `<span class="hud-btn-svg">${svgMarkup}</span>`;
+      ? `<span class="hud-btn-svg" aria-hidden="true">${svgMarkup}</span><span class="hud-btn-label">${label}</span>`
+      : `<span class="hud-btn-svg" aria-hidden="true">${svgMarkup}</span>`;
     btn.addEventListener('click', (e) => {
       e.stopPropagation();
       onClick();
@@ -343,12 +431,6 @@ export class PresentationHUD {
     div.setAttribute('aria-hidden', 'true');
     return div;
   }
-
-  private readonly handleFirstInteraction = (): void => {
-    if (this.isInteractiveNow && !this.hintDismissed) {
-      this.dismissHint();
-    }
-  };
 
   private readonly handleKeyDown = (e: KeyboardEvent): void => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -365,6 +447,13 @@ export class PresentationHUD {
     }
 
     switch (e.key) {
+      case ' ':
+      case 'Enter':
+        if (this.canOpenNow && (!target || target.tagName !== 'BUTTON')) {
+          e.preventDefault();
+          this.callbacks.onOpenNewspaper();
+        }
+        break;
       case 'Escape':
         if (this.callbacks.onExitFocus) {
           this.callbacks.onExitFocus();
@@ -394,7 +483,6 @@ export class PresentationHUD {
         break;
       case '0':
         if (this.isInteractiveNow) {
-          this.dismissHint();
           this.callbacks.onResetView();
         }
         break;

@@ -8,24 +8,36 @@ export interface SceneManagerOptions {
 }
 
 export interface SceneLights {
-  keyLight: THREE.DirectionalLight;
+  ambientLight: THREE.AmbientLight;
   hemiLight: THREE.HemisphereLight;
-  fillLight: THREE.DirectionalLight;
-  spotLight: THREE.SpotLight;
-  underTableLight: THREE.PointLight;
-  underFrontLight: THREE.PointLight;
+  brownLamp: THREE.PointLight;
+  yellowLamp: THREE.PointLight;
+}
+
+export interface LiveLampPositions {
+  lamp1: THREE.Vector3;
+  lamp2: THREE.Vector3;
+}
+
+function clampUnit(value: number): number {
+  if (value < -1) return -1;
+  if (value > 1) return 1;
+  return value;
 }
 
 /**
- * Manages the WebGLRenderer, Three.js Scene, slate-blue atmospheric fog,
- * and the cinematic Golden Key + Cool Natural-Blue Fill lighting rig.
+ * Manages the WebGLRenderer, Three.js Scene, deep museum-dark fog, and the
+ * twin saturated brown-amber + golden-yellow overhead PointLight rig with
+ * interactive mouse lamp parallax.
  */
 export class SceneManager {
   public readonly renderer: THREE.WebGLRenderer;
   public readonly scene: THREE.Scene;
   public readonly lights: SceneLights;
 
-  private readonly spotTarget: THREE.Object3D;
+  private readonly baseLamp1Pos: THREE.Vector3;
+  private readonly baseLamp2Pos: THREE.Vector3;
+  private readonly liveLampPositions: LiveLampPositions;
   private disposed = false;
 
   constructor(options: SceneManagerOptions) {
@@ -53,26 +65,14 @@ export class SceneManager {
       CINEMATIC_LIGHTING.fogDensity,
     );
 
-    // 1. Warm golden directional key light (upper-right / front) casting lush shadows
-    const keyLight = new THREE.DirectionalLight(
-      CINEMATIC_LIGHTING.keyColorHex,
-      CINEMATIC_LIGHTING.keyIntensity,
+    // 1. Very low moody warm ambient + hemisphere fill so twin overhead lamps
+    // carve dramatic pools of warm light and deep archival shadow (no flat wash).
+    const ambientLight = new THREE.AmbientLight(
+      CINEMATIC_LIGHTING.ambientHex,
+      CINEMATIC_LIGHTING.ambientIntensity,
     );
-    keyLight.position.copy(CINEMATIC_LIGHTING.keyPosition);
-    keyLight.castShadow = true;
-    keyLight.shadow.mapSize.set(2048, 2048);
-    keyLight.shadow.bias = -0.0004;
-    keyLight.shadow.normalBias = 0.015;
-    keyLight.shadow.radius = 2.6;
-    keyLight.shadow.camera.near = 2.0;
-    keyLight.shadow.camera.far = 28.0;
-    keyLight.shadow.camera.left = -10.5;
-    keyLight.shadow.camera.right = 10.5;
-    keyLight.shadow.camera.top = 9.0;
-    keyLight.shadow.camera.bottom = -9.0;
-    this.scene.add(keyLight);
+    this.scene.add(ambientLight);
 
-    // 2. Natural blue sky + warm kraft cardboard ground bounce hemisphere light
     const hemiLight = new THREE.HemisphereLight(
       CINEMATIC_LIGHTING.hemiSkyHex,
       CINEMATIC_LIGHTING.hemiGroundHex,
@@ -80,57 +80,88 @@ export class SceneManager {
     );
     this.scene.add(hemiLight);
 
-    // 3. Cool natural-blue rim/fill directional light from opposite upper-left / back
-    const fillLight = new THREE.DirectionalLight(
-      CINEMATIC_LIGHTING.fillColorHex,
-      CINEMATIC_LIGHTING.fillIntensity,
+    // 2. Top-Left-Front Warm Brown-Amber Lamp (#d96e1c) casting crisp 2048x2048 soft shadows
+    this.baseLamp1Pos = CINEMATIC_LIGHTING.lamp1Position.clone();
+    const brownLamp = new THREE.PointLight(
+      CINEMATIC_LIGHTING.lamp1ColorHex,
+      CINEMATIC_LIGHTING.lamp1Intensity,
+      36.0,
+      2.0,
     );
-    fillLight.position.copy(CINEMATIC_LIGHTING.fillPosition);
-    this.scene.add(fillLight);
+    brownLamp.position.copy(this.baseLamp1Pos);
+    brownLamp.castShadow = true;
+    brownLamp.shadow.mapSize.set(2048, 2048);
+    brownLamp.shadow.bias = -0.0005;
+    brownLamp.shadow.normalBias = 0.02;
+    brownLamp.shadow.radius = 3.2;
+    brownLamp.shadow.camera.near = 0.8;
+    brownLamp.shadow.camera.far = 26.0;
+    this.scene.add(brownLamp);
 
-    // 4. Warm golden overhead spotlight pool over the newspaper spread
-    const spotLight = new THREE.SpotLight(
-      CINEMATIC_LIGHTING.spotColorHex,
-      CINEMATIC_LIGHTING.spotIntensity,
-      26.0,
-      Math.PI * 0.34,
-      0.88,
-      1.5,
+    // 3. Top-Right-Back Saturated Golden-Yellow Lamp (#f5b824) casting 1024x1024 soft shadows
+    this.baseLamp2Pos = CINEMATIC_LIGHTING.lamp2Position.clone();
+    const yellowLamp = new THREE.PointLight(
+      CINEMATIC_LIGHTING.lamp2ColorHex,
+      CINEMATIC_LIGHTING.lamp2Intensity,
+      36.0,
+      2.0,
     );
-    spotLight.position.copy(CINEMATIC_LIGHTING.spotPosition);
-    this.spotTarget = new THREE.Object3D();
-    this.spotTarget.position.set(0.0, 0.0, 0.1);
-    this.scene.add(this.spotTarget);
-    spotLight.target = this.spotTarget;
-    this.scene.add(spotLight);
-
-    // 5. Cool natural-blue under-table point lights illuminating floating text beneath & around the slab
-    const underTableLight = new THREE.PointLight(
-      CINEMATIC_LIGHTING.underLightHex,
-      CINEMATIC_LIGHTING.underLightIntensity,
-      24.0,
-      1.3,
-    );
-    underTableLight.position.copy(CINEMATIC_LIGHTING.underLightPosition);
-    this.scene.add(underTableLight);
-
-    const underFrontLight = new THREE.PointLight(
-      CINEMATIC_LIGHTING.underFrontLightHex,
-      CINEMATIC_LIGHTING.underFrontLightIntensity,
-      20.0,
-      1.35,
-    );
-    underFrontLight.position.copy(CINEMATIC_LIGHTING.underFrontLightPosition);
-    this.scene.add(underFrontLight);
+    yellowLamp.position.copy(this.baseLamp2Pos);
+    yellowLamp.castShadow = true;
+    yellowLamp.shadow.mapSize.set(1024, 1024);
+    yellowLamp.shadow.bias = -0.0005;
+    yellowLamp.shadow.normalBias = 0.02;
+    yellowLamp.shadow.radius = 3.4;
+    yellowLamp.shadow.camera.near = 0.8;
+    yellowLamp.shadow.camera.far = 26.0;
+    this.scene.add(yellowLamp);
 
     this.lights = {
-      keyLight,
+      ambientLight,
       hemiLight,
-      fillLight,
-      spotLight,
-      underTableLight,
-      underFrontLight,
+      brownLamp,
+      yellowLamp,
     };
+
+    this.liveLampPositions = {
+      lamp1: brownLamp.position,
+      lamp2: yellowLamp.position,
+    };
+  }
+
+  /**
+   * Gently shifts the twin overhead point lights by ±0.45 world units in response
+   * to normalized desktop pointer coordinates (`nx, ny ∈ [-1, 1]`), creating subtle
+   * living specular sheen and micro-shadow drift across the sculpted paper crease.
+   */
+  public setLampParallax(nx: number, ny: number): void {
+    if (this.disposed) return;
+    const cx = clampUnit(nx);
+    const cy = clampUnit(ny);
+    const range = CINEMATIC_LIGHTING.lampParallaxRange;
+
+    const dx = cx * range;
+    const dz = cy * range;
+    const dy = -cy * (range * 0.28);
+
+    this.lights.brownLamp.position.set(
+      this.baseLamp1Pos.x + dx,
+      this.baseLamp1Pos.y + dy,
+      this.baseLamp1Pos.z + dz,
+    );
+    this.lights.yellowLamp.position.set(
+      this.baseLamp2Pos.x - dx * 0.88,
+      this.baseLamp2Pos.y - dy,
+      this.baseLamp2Pos.z - dz * 0.88,
+    );
+  }
+
+  /**
+   * Returns live references to both overhead point-light world positions so
+   * `NewspaperRig` and `Atmosphere` stay frame-synced with lamp parallax.
+   */
+  public getLampPositions(): LiveLampPositions {
+    return this.liveLampPositions;
   }
 
   public add(...objects: THREE.Object3D[]): void {
@@ -153,7 +184,8 @@ export class SceneManager {
   public dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
-    this.lights.keyLight.shadow.map?.dispose();
+    this.lights.brownLamp.shadow.map?.dispose();
+    this.lights.yellowLamp.shadow.map?.dispose();
     this.renderer.dispose();
   }
 }

@@ -34,14 +34,15 @@ interface FloatingStreamItem {
   wrapSpan: number;
 }
 
-const AROUND_INK_PALETTE = ['#ffe7b8', '#ffd285', '#fae8c8', '#b8d6f8'];
-const UNDER_INK_PALETTE = ['#ffda96', '#f2cf94', '#a8cdf8', '#ffe4ad'];
+// Cohesive warm brown-amber & vintage golden archival typography palette
+const AROUND_INK_PALETTE = ['#f5cb7d', '#e4a44d', '#d98836', '#f2d9a2'];
+const UNDER_INK_PALETTE = ['#e8ad52', '#d48232', '#f0c574', '#c9762c'];
 
 const FONT_STYLES = [
-  { family: '"Playfair Display", Georgia, serif', weight: '700', size: 46 },
-  { family: '"Oswald", "Arial Narrow", sans-serif', weight: '600', size: 48 },
-  { family: '"IBM Plex Mono", monospace', weight: '500', size: 36 },
-  { family: '"UnifrakturMaguntia", Georgia, serif', weight: '400', size: 50 },
+  { family: '"Playfair Display", Georgia, serif', weight: '700', size: 42 },
+  { family: '"Oswald", "Arial Narrow", sans-serif', weight: '600', size: 44 },
+  { family: '"IBM Plex Mono", monospace', weight: '500', size: 34 },
+  { family: '"UnifrakturMaguntia", Georgia, serif', weight: '400', size: 46 },
 ] as const;
 
 function createSeededRng(seed: number): () => number {
@@ -76,15 +77,18 @@ function createTypographyPlaneTexture(
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    // Crisp luminous glow so under-table & perimeter typography pops over slate-blue space
-    ctx.shadowColor = isUnder ? '#5ba3ff' : color;
-    ctx.shadowBlur = isUnder ? 16 : 10;
+    // Refined warm brown-amber / golden halo matching the twin overhead lamps
+    ctx.shadowColor = isUnder ? '#d96e1c' : '#f5b824';
+    ctx.shadowBlur = isUnder ? 11 : 8;
     ctx.fillStyle = color;
 
     const measured = ctx.measureText(phrase).width;
-    const maxDrawWidth = width - 76;
+    const maxDrawWidth = width - 84;
     if (measured > maxDrawWidth) {
-      const scaledSize = Math.max(24, Math.floor(style.size * (maxDrawWidth / measured)));
+      const scaledSize = Math.max(
+        22,
+        Math.floor(style.size * (maxDrawWidth / measured)),
+      );
       ctx.font = `${style.weight} ${scaledSize}px ${style.family}`;
     }
 
@@ -93,12 +97,15 @@ function createTypographyPlaneTexture(
     if (withRule) {
       ctx.shadowBlur = 0;
       ctx.strokeStyle = color;
-      ctx.globalAlpha = isUnder ? 0.62 : 0.48;
-      ctx.lineWidth = isUnder ? 2.5 : 2;
-      const ruleHalf = Math.min(maxDrawWidth * 0.46, Math.max(150, measured * 0.44));
+      ctx.globalAlpha = isUnder ? 0.52 : 0.42;
+      ctx.lineWidth = isUnder ? 2.0 : 1.6;
+      const ruleHalf = Math.min(
+        maxDrawWidth * 0.44,
+        Math.max(130, measured * 0.42),
+      );
       ctx.beginPath();
-      ctx.moveTo(width * 0.5 - ruleHalf, height * 0.5 + 34);
-      ctx.lineTo(width * 0.5 + ruleHalf, height * 0.5 + 34);
+      ctx.moveTo(width * 0.5 - ruleHalf, height * 0.5 + 32);
+      ctx.lineTo(width * 0.5 + ruleHalf, height * 0.5 + 32);
       ctx.stroke();
     }
   }
@@ -112,14 +119,11 @@ function createTypographyPlaneTexture(
 }
 
 /**
- * Renders ~40 crisp 3D floating historical typography planes across two cleanly
- * separated spatial zones:
- * - Around-the-Table Streams (~24 items): strictly outside the newspaper footprint
- *   (|x| > 5.7 on left/right flanks, or |z| > 4.05 on front/back perimeters) so no
- *   phrase ever overlaps or obscures the masthead or open broadsheet.
- * - Under-the-Table Streams (~16 items): prominent ~25% larger luminous cool-blue
- *   and warm-gold phrases streaming visibly beneath the cardboard slab (Y in [-0.55, -2.2])
- *   and emerging past the front, left, and right cardboard edges.
+ * Renders refined, small warm brown/amber-tinted floating historical typography
+ * streams exclusively during `timeline.phase === 'opening'`:
+ * - Fades in smoothly during the 5-leaf page sweep (`stageTime >= 0.15s`)
+ * - Dissolves cleanly by `TIMING.revealStart + 0.7` (`4.5s`)
+ * - Completely hidden in `flyIn`, `closedReady`, `openInteractive`, and `closing`.
  */
 export class FloatingHistoryText {
   public readonly group: THREE.Group;
@@ -129,7 +133,7 @@ export class FloatingHistoryText {
   private readonly ownedTextures: THREE.Texture[] = [];
 
   private streamDistance = 0;
-  private lastTimelineTime = -1;
+  private lastStageTime = -1;
 
   constructor(options: FloatingHistoryTextOptions) {
     this.group = new THREE.Group();
@@ -137,16 +141,15 @@ export class FloatingHistoryText {
     this.group.visible = false;
 
     const phrases =
-      options.phrases.length > 0 ? options.phrases : ['THE CHRONICLE ARCHIVE'];
-    const aroundCount = options.aroundCount ?? 24;
-    const underCount = options.underCount ?? 16;
+      options.phrases.length > 0 ? options.phrases : ['THE DAILY NEWS'];
+    const aroundCount = options.aroundCount ?? 22;
+    const underCount = options.underCount ?? 14;
 
     this.sharedPlaneGeo = new THREE.PlaneGeometry(1, 1);
 
     const rng = createSeededRng(19891110);
     const total = aroundCount + underCount;
-    const halfTableW = TABLE_WIDTH * 0.5; // 8.0
-    const halfTableD = TABLE_DEPTH * 0.5; // 5.5
+    const halfTableW = TABLE_WIDTH * 0.5;
 
     for (let i = 0; i < total; i++) {
       const zone: StreamZone = i < aroundCount ? 'around' : 'under';
@@ -155,7 +158,7 @@ export class FloatingHistoryText {
       const palette = isUnder ? UNDER_INK_PALETTE : AROUND_INK_PALETTE;
       const color = palette[Math.floor(rng() * palette.length)];
       const styleIdx = (i + (isUnder ? 2 : 0)) % FONT_STYLES.length;
-      const withRule = rng() > 0.45;
+      const withRule = rng() > 0.5;
 
       const { texture, aspect } = createTypographyPlaneTexture(
         phrase,
@@ -182,89 +185,84 @@ export class FloatingHistoryText {
       let baseX = 0;
       let baseY = 0;
       let baseZ = 0;
-      let planeHeight = 0.52;
+      let planeHeight = 0.28;
       let baseRotX = -0.45;
       let baseRotY = 0;
       let baseRotZ = 0;
-      let baseOpacity = 0.84;
-      let speed = 3.2;
-      let wrapSpan = 30.0;
+      let baseOpacity = 0.58;
+      let speed = 2.6;
+      let wrapSpan = 28.0;
 
       if (!isUnder) {
-        // Strictly outside the open longer newspaper footprint (x in [-4.4, +4.4], z in [-3.6, +3.6])
+        // Strictly outside the open broadsheet footprint (x in [-4.4, +4.4], z in [-3.6, +3.6])
         const lane = i % 4;
         if (lane === 0) {
-          // Back perimeter stream behind the top of the newspaper
           axis = 'x';
           direction = -1;
           wrapSpan = 28.0;
           baseX = (rng() - 0.5) * wrapSpan;
-          baseZ = -(4.55 + rng() * 2.8);
-          baseY = 0.25 + rng() * 1.45;
-          baseRotX = -0.42 + (rng() - 0.5) * 0.2;
-          baseRotY = (rng() - 0.5) * 0.16;
+          baseZ = -(4.6 + rng() * 2.8);
+          baseY = 0.25 + rng() * 1.4;
+          baseRotX = -0.42 + (rng() - 0.5) * 0.18;
+          baseRotY = (rng() - 0.5) * 0.14;
         } else if (lane === 1) {
-          // Front perimeter stream in foreground space
           axis = 'x';
           direction = -1;
           wrapSpan = 26.0;
           baseX = (rng() - 0.5) * wrapSpan;
-          baseZ = 4.55 + rng() * 2.4;
-          baseY = 0.1 + rng() * 0.72;
-          baseRotX = -0.56 + (rng() - 0.5) * 0.18;
-          baseRotY = (rng() - 0.5) * 0.14;
+          baseZ = 4.6 + rng() * 2.4;
+          baseY = 0.1 + rng() * 0.68;
+          baseRotX = -0.54 + (rng() - 0.5) * 0.16;
+          baseRotY = (rng() - 0.5) * 0.12;
         } else if (lane === 2) {
-          // Left flank corridor outside left page edge
           axis = 'z';
           direction = 1;
           wrapSpan = 16.0;
-          baseX = -(5.55 + rng() * 3.8);
+          baseX = -(5.6 + rng() * 3.6);
           baseZ = (rng() - 0.5) * wrapSpan;
-          baseY = 0.18 + rng() * 1.35;
+          baseY = 0.18 + rng() * 1.25;
           baseRotX = -0.44;
-          baseRotY = 0.26 + (rng() - 0.5) * 0.16;
+          baseRotY = 0.25 + (rng() - 0.5) * 0.15;
         } else {
-          // Right flank corridor outside right page edge
           axis = 'z';
           direction = -1;
           wrapSpan = 16.0;
-          baseX = 5.55 + rng() * 3.8;
+          baseX = 5.6 + rng() * 3.6;
           baseZ = (rng() - 0.5) * wrapSpan;
-          baseY = 0.18 + rng() * 1.35;
+          baseY = 0.18 + rng() * 1.25;
           baseRotX = -0.44;
-          baseRotY = -0.26 + (rng() - 0.5) * 0.16;
+          baseRotY = -0.25 + (rng() - 0.5) * 0.15;
         }
 
-        // Smaller, crisper editorial floating scale
-        planeHeight = 0.27 + rng() * 0.15;
-        baseRotZ = (rng() - 0.5) * 0.06;
-        baseOpacity = 0.58 + rng() * 0.26;
-        speed = 2.6 + rng() * 2.0;
+        // Refined, small archival typography scale
+        planeHeight = 0.23 + rng() * 0.12;
+        baseRotZ = (rng() - 0.5) * 0.05;
+        baseOpacity = 0.48 + rng() * 0.22;
+        speed = 2.5 + rng() * 1.8;
       } else {
-        // Under-Newspaper Streams: drifting gracefully through open void below the floating spread
+        // Subtle under-spread typography drifting in the warm shadow void below
         axis = 'x';
         direction = -1;
         wrapSpan = 28.0;
         baseX = (rng() - 0.5) * wrapSpan;
-        baseY = -(0.65 + rng() * 2.2); // Y in [-0.65, -2.85]
+        baseY = -(0.65 + rng() * 2.1);
 
         const underLane = i % 4;
         if (underLane === 0 || underLane === 1) {
-          baseZ = 3.2 + rng() * 3.4;
+          baseZ = 3.2 + rng() * 3.2;
         } else if (underLane === 2) {
-          baseZ = (rng() - 0.5) * (TABLE_DEPTH * 0.9);
-          baseX = (rng() > 0.5 ? 1 : -1) * (halfTableW * 0.65 + rng() * 5.2);
+          baseZ = (rng() - 0.5) * (TABLE_DEPTH * 0.88);
+          baseX = (rng() > 0.5 ? 1 : -1) * (halfTableW * 0.65 + rng() * 5.0);
         } else {
-          baseZ = -(1.5 + rng() * 4.0);
+          baseZ = -(1.6 + rng() * 3.8);
         }
 
-        // Refined smaller floating text below the newspaper
-        planeHeight = 0.34 + rng() * 0.18;
-        baseRotX = -0.34 + (rng() - 0.5) * 0.22;
-        baseRotY = (rng() - 0.5) * 0.16;
-        baseRotZ = (rng() - 0.5) * 0.05;
-        baseOpacity = 0.68 + rng() * 0.22;
-        speed = 2.9 + rng() * 2.2;
+        planeHeight = 0.28 + rng() * 0.14;
+        baseRotX = -0.34 + (rng() - 0.5) * 0.2;
+        baseRotY = (rng() - 0.5) * 0.14;
+        baseRotZ = (rng() - 0.5) * 0.04;
+        baseOpacity = 0.54 + rng() * 0.2;
+        speed = 2.7 + rng() * 2.0;
       }
 
       const scaleX = planeHeight * aspect;
@@ -286,8 +284,8 @@ export class FloatingHistoryText {
         baseScaleX: scaleX,
         baseScaleY: scaleY,
         speed,
-        bobAmp: 0.07 + rng() * 0.13,
-        bobFreq: 0.9 + rng() * 1.1,
+        bobAmp: 0.06 + rng() * 0.11,
+        bobFreq: 0.85 + rng() * 1.0,
         bobPhase: rng() * Math.PI * 2,
         baseRotX,
         baseRotY,
@@ -299,35 +297,43 @@ export class FloatingHistoryText {
   }
 
   public update(timeline: TimelineState): void {
-    const t = timeline.time;
-    const sweepStart = TIMING.dropStart + TIMING.dropDuration + TIMING.holdDuration;
-    const dissolveStart = TIMING.revealStart - 0.35;
-    const dissolveEnd = TIMING.revealStart + 0.95;
-
-    if (this.lastTimelineTime < 0 || t < this.lastTimelineTime) {
+    // Strictly visible only during the 'opening' stage; hidden in flyIn, closedReady, openInteractive & closing
+    if (timeline.phase !== 'opening') {
+      this.group.visible = false;
       this.streamDistance = 0;
-      this.lastTimelineTime = t;
+      this.lastStageTime = -1;
+      return;
     }
 
-    const dt = Math.min(0.1, Math.max(0, t - this.lastTimelineTime));
-    this.lastTimelineTime = t;
+    const st = timeline.stageTime;
+    const dissolveStart = TIMING.revealStart - 0.55;
+    const dissolveEnd = TIMING.revealStart + 0.7;
 
-    const fadeIn = easeOutCubic((t - sweepStart) / 0.85);
-    const fadeOut = 1 - easeOutCubic((t - dissolveStart) / (dissolveEnd - dissolveStart));
+    if (this.lastStageTime < 0 || st < this.lastStageTime) {
+      this.streamDistance = 0;
+      this.lastStageTime = st;
+    }
+
+    const dt = Math.min(0.1, Math.max(0, st - this.lastStageTime));
+    this.lastStageTime = st;
+
+    const fadeIn = easeOutCubic((st - 0.15) / 0.65);
+    const fadeOut =
+      1 - easeOutCubic((st - dissolveStart) / (dissolveEnd - dissolveStart));
     const envelope = clamp01(fadeIn * fadeOut);
 
-    if (envelope <= 0.002 || timeline.isInteractive) {
+    if (envelope <= 0.002) {
       this.group.visible = false;
       return;
     }
 
     this.group.visible = true;
 
-    const flowRate = 0.28 + timeline.sweepVelocity * 3.1;
+    const flowRate = 0.25 + timeline.sweepVelocity * 2.95;
     this.streamDistance += dt * flowRate;
 
-    const stretchX = 1.0 + timeline.sweepVelocity * 0.22;
-    const bankZ = -timeline.sweepVelocity * 0.075;
+    const stretchX = 1.0 + timeline.sweepVelocity * 0.2;
+    const bankZ = -timeline.sweepVelocity * 0.068;
 
     for (let i = 0; i < this.items.length; i++) {
       const item = this.items[i];
@@ -339,17 +345,22 @@ export class FloatingHistoryText {
 
       if (item.axis === 'x') {
         x = item.baseX + item.direction * this.streamDistance * item.speed;
-        x = ((((x + halfSpan) % item.wrapSpan) + item.wrapSpan) % item.wrapSpan) - halfSpan;
+        x =
+          ((((x + halfSpan) % item.wrapSpan) + item.wrapSpan) % item.wrapSpan) -
+          halfSpan;
         edgeFade = 1.0 - clamp01((Math.abs(x) - (halfSpan - 3.6)) / 3.6);
       } else {
-        z = item.baseZ + item.direction * this.streamDistance * item.speed * 0.72;
-        z = ((((z + halfSpan) % item.wrapSpan) + item.wrapSpan) % item.wrapSpan) - halfSpan;
+        z =
+          item.baseZ + item.direction * this.streamDistance * item.speed * 0.72;
+        z =
+          ((((z + halfSpan) % item.wrapSpan) + item.wrapSpan) % item.wrapSpan) -
+          halfSpan;
         edgeFade = 1.0 - clamp01((Math.abs(z) - (halfSpan - 2.6)) / 2.6);
       }
 
       const y =
         item.baseY +
-        Math.sin(t * item.bobFreq + item.bobPhase) * item.bobAmp;
+        Math.sin(st * item.bobFreq + item.bobPhase) * item.bobAmp;
 
       item.mesh.position.set(x, y, z);
       item.mesh.scale.set(
@@ -365,8 +376,8 @@ export class FloatingHistoryText {
 
       const velBright =
         item.zone === 'under'
-          ? 0.62 + 0.38 * Math.max(0.3, timeline.sweepVelocity)
-          : 0.48 + 0.52 * Math.max(0.25, timeline.sweepVelocity);
+          ? 0.58 + 0.42 * Math.max(0.28, timeline.sweepVelocity)
+          : 0.46 + 0.54 * Math.max(0.25, timeline.sweepVelocity);
       item.material.opacity = item.baseOpacity * envelope * edgeFade * velBright;
     }
   }

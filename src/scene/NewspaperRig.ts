@@ -6,9 +6,15 @@ import {
   PAPER_REST_Y,
   TABLE_TOP_Y,
 } from '../config/theme';
-import { TIMING, clamp01, easeInOutCubic, easeOutCubic, easeOutQuart } from '../config/timing';
+import {
+  clamp01,
+  easeInOutCubic,
+  easeOutCubic,
+  easeOutQuart,
+} from '../config/timing';
 import { createMotionTrailMaterial } from '../shaders/motionTrail.glsl';
 import {
+  CINEMATIC_LIGHTING,
   createSpreadPageMaterial,
   createTurningPageDepthMaterial,
   createTurningPageMaterial,
@@ -33,6 +39,11 @@ export interface ActiveSectionHighlight {
   rect: NormalizedRect;
 }
 
+export interface LampPositionPair {
+  lamp1: THREE.Vector3;
+  lamp2: THREE.Vector3;
+}
+
 interface ScheduledLeafTurn {
   index: number;
   startTime: number;
@@ -55,6 +66,8 @@ interface TurningPoolSlot {
 const POOL_SIZE = 5;
 const TOTAL_SWEEP_LEAVES = 5;
 const STACK_MAX_THICKNESS = 0.015;
+const FOCUS_WAVE_DURATION = 0.68;
+const ACTIVE_SHEEN_DURATION = 0.95;
 
 /**
  * Builds the 64x48 subdivided page mesh hinged at local x = 0 (spine)
@@ -85,12 +98,11 @@ function createSculptedSpreadHalfGeometry(
   for (let i = 0; i < pos.count; i++) {
     const x = pos.getX(i);
     const z = pos.getZ(i);
-    // Normalized distance from center spine (0 at spine X=0, 1 at outer page edge)
     const d = clamp01(Math.abs(x) / PAGE_WIDTH);
     const zNorm = z / (PAGE_HEIGHT * 0.5);
 
     // Physical broadsheet swell: snug crease valley at spine, graceful gentle arch crown
-    const archCrown = 0.052 * Math.sin(Math.pow(d, 0.72) * Math.PI * 0.90);
+    const archCrown = 0.052 * Math.sin(Math.pow(d, 0.72) * Math.PI * 0.9);
     // Subtle organic paper relaxation along top/bottom edge
     const edgeRipple = 0.004 * Math.sin(zNorm * Math.PI * 1.5 + d * 2.2) * d;
     const y = PAPER_REST_Y + 0.002 + archCrown + edgeRipple;
@@ -103,8 +115,8 @@ function createSculptedSpreadHalfGeometry(
 }
 
 /**
- * Generates a fine horizontal stratified paper-pages edge texture for the
- * slim stacked newsprint edges tucked subtly beneath the broadsheet.
+ * Generates a fine horizontal stratified white-newsprint edge texture for the
+ * slim stacked paper edges tucked subtly beneath the broadsheet.
  */
 function createPaperStackEdgeTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -115,10 +127,10 @@ function createPaperStackEdgeTexture(): THREE.CanvasTexture {
     ctx.fillStyle = PAPER_COLORS.agedEdge;
     ctx.fillRect(0, 0, 64, 128);
     for (let y = 0; y < 128; y += 3) {
-      const shade = y % 6 === 0 ? '#c2b08d' : '#e5d8bc';
+      const shade = y % 6 === 0 ? '#d8d4ca' : '#f1efe8';
       ctx.fillStyle = shade;
       ctx.fillRect(0, y, 64, 1.5);
-      ctx.fillStyle = 'rgba(72, 56, 36, 0.28)';
+      ctx.fillStyle = 'rgba(42, 36, 28, 0.24)';
       ctx.fillRect(0, y + 1.5, 64, 1.0);
     }
   }
@@ -131,28 +143,21 @@ function createPaperStackEdgeTexture(): THREE.CanvasTexture {
 }
 
 /**
- * Builds a concise, snappy 5-leaf page-flip schedule spanning the 3.6s sweep
- * and 1.8s settle phases: crisp overlapping flips followed by a graceful slow
- * settle of the final hero leaf at 8.18s (right before TIMING.revealStart = 8.2s).
+ * Builds the 5-leaf curved page-turn schedule directly against `timeline.stageTime`
+ * inside the `'opening'` stage:
+ * - startOffsets = [0.22, 0.72, 1.26, 1.88, 2.55]
+ * - durations    = [0.85, 0.82, 0.86, 0.98, 1.22]
+ * Final hero leaf settles cleanly at 3.77s, right before TIMING.revealStart = 3.8s!
  */
-function buildSweepSchedule(sweepTextureCount: number): ScheduledLeafTurn[] {
+function buildOpeningSweepSchedule(sweepTextureCount: number): ScheduledLeafTurn[] {
   const safeCount = Math.max(1, sweepTextureCount);
   const turns: ScheduledLeafTurn[] = [];
 
-  const sweepStart = TIMING.dropStart + TIMING.dropDuration + TIMING.holdDuration; // 3.8s
-  // 5 purposeful, readable page turns (dramatically reduced from 15)
-  const startOffsets = [
-    0.26, // leaf 0: 4.06s -> 4.98s (lifts right as cover sweeps past)
-    0.84, // leaf 1: 4.64s -> 5.52s
-    1.46, // leaf 2: 5.26s -> 6.20s
-    2.18, // leaf 3: 5.98s -> 7.06s (beginning deceleration)
-    3.00, // leaf 4: 6.80s -> 8.18s (final hero leaf settling softly before 8.2s reveal)
-  ];
-
-  const durations = [0.92, 0.88, 0.94, 1.08, 1.38];
+  const startOffsets = [0.22, 0.72, 1.26, 1.88, 2.55];
+  const durations = [0.85, 0.82, 0.86, 0.98, 1.22];
 
   for (let i = 0; i < TOTAL_SWEEP_LEAVES; i++) {
-    const startTime = sweepStart + startOffsets[i];
+    const startTime = startOffsets[i];
     const endTime = startTime + durations[i];
     const isFinalLeaf = i === TOTAL_SWEEP_LEAVES - 1;
     const wave = Math.sin(i * 1.9 + 0.4);
@@ -168,7 +173,7 @@ function buildSweepSchedule(sweepTextureCount: number): ScheduledLeafTurn[] {
       curlStrength,
       cornerLead,
       frontTexIndex: i % safeCount,
-      backTexIndex: (i + 1) % safeCount,
+      backTexIndex: (i + 2) % safeCount,
       isFinalLeaf,
     });
   }
@@ -177,13 +182,12 @@ function buildSweepSchedule(sweepTextureCount: number): ScheduledLeafTurn[] {
 }
 
 /**
- * Full-size 3D Historical Newspaper Rig managing:
- * - Centered drop from Y = 7.2 with mid-air flex & air-cushion landing bounce
- * - Hold on closed front cover
- * - Front cover opening + smooth horizontal re-centering to full open spread
- * - 5-leaf overlapping fast sweep cascade with velocity-coupled motion-blur trails
- * - Smooth settle onto sculpted broadsheet with physical spine crease & paper stack rims
- * - Magic sequential ink reveal + overview readability veil + focus highlight vignette
+ * Full-size 3D Historical Newspaper Rig supporting the 5-stage presenter lifecycle:
+ * - `flyIn` (Shot 1): kinetic glider fly-in across twin overhead lamp beams with fanned leaves
+ * - `closedReady` (Shot 2): poised centered front cover with breathing float & post-cut golden shimmer
+ * - `opening`: cover open + 5 crisp curved page turns + sequential magic ink reveal
+ * - `openInteractive`: sculpted spread with target-directed per-section clarity, focus wave & corner brackets
+ * - `closing`: smooth reverse right-over-left fold back to closed front cover
  */
 export class NewspaperRig {
   public readonly group: THREE.Group;
@@ -219,6 +223,19 @@ export class NewspaperRig {
   private readonly printAssets: NewspaperPrintAssets;
   private readonly leftSectionIndices: number[] = [];
   private readonly rightSectionIndices: number[] = [];
+  private readonly leftSectionRects: THREE.Vector4[] = [];
+  private readonly rightSectionRects: THREE.Vector4[] = [];
+
+  // Shared live lamp vectors referenced by every shader material in this rig
+  private readonly sharedLamp1Pos: THREE.Vector3;
+  private readonly sharedLamp2Pos: THREE.Vector3;
+
+  // Per-section focus-crystallize wave & golden sheen animation tracking
+  private readonly prevClarities: number[] = [0, 0, 0, 0, 0, 0];
+  private readonly focusWaves: number[] = [0, 0, 0, 0, 0, 0];
+  private lastClock = -1;
+  private lastActiveKey = '';
+  private activeSheenProgress = -1;
 
   private readonly geometries: THREE.BufferGeometry[] = [];
   private readonly materials: THREE.Material[] = [];
@@ -228,6 +245,13 @@ export class NewspaperRig {
     this.paperTextures = options.paperTextures;
     this.printAssets = options.printAssets;
 
+    this.sharedLamp1Pos = CINEMATIC_LIGHTING.lamp1Position.clone();
+    this.sharedLamp2Pos = CINEMATIC_LIGHTING.lamp2Position.clone();
+    const sharedLamps = {
+      lamp1Pos: this.sharedLamp1Pos,
+      lamp2Pos: this.sharedLamp2Pos,
+    };
+
     this.group = new THREE.Group();
     this.group.name = 'NewspaperRig';
 
@@ -236,13 +260,13 @@ export class NewspaperRig {
     this.rigPivot.position.set(-PAGE_WIDTH * 0.5, 0, 0);
     this.group.add(this.rigPivot);
 
-    // 2. Paper-Thin Inset Newsprint Stack Backing (slim, inset beneath overhanging sheets — never boxy)
+    // 2. Paper-Thin Inset Newsprint Stack Backing (crisp white stock lit warm by twin lamps)
     const stackEdgeTex = createPaperStackEdgeTexture();
     this.ownedTextures.push(stackEdgeTex);
 
     const stackEdgeMat = new THREE.MeshStandardMaterial({
       map: stackEdgeTex,
-      color: new THREE.Color(0xefe5d0),
+      color: new THREE.Color(PAPER_COLORS.warmTint),
       roughness: 0.92,
       metalness: 0.0,
     });
@@ -290,10 +314,10 @@ export class NewspaperRig {
     this.leftStackMesh.visible = false;
     this.rigPivot.add(this.leftStackMesh);
 
-    // Subtle folded spine crease ridge along X = 0
+    // 3. Subtle folded spine crease ridge along X = 0
     const spineGeo = new THREE.CylinderGeometry(
-      0.010,
-      0.010,
+      0.01,
+      0.01,
       PAGE_HEIGHT - 0.02,
       10,
     );
@@ -309,9 +333,6 @@ export class NewspaperRig {
     this.rigPivot.add(this.spineCordMesh);
 
     // 4. Sculpted Resting Final Spread (Left + Right Pages)
-    const leftRects: THREE.Vector4[] = [];
-    const rightRects: THREE.Vector4[] = [];
-
     options.edition.sections.forEach((sec, idx) => {
       const vec = new THREE.Vector4(
         sec.rect.u,
@@ -319,11 +340,11 @@ export class NewspaperRig {
         sec.rect.w,
         sec.rect.h,
       );
-      if (sec.page === 'left' && leftRects.length < 3) {
-        leftRects.push(vec);
+      if (sec.page === 'left' && this.leftSectionRects.length < 3) {
+        this.leftSectionRects.push(vec);
         this.leftSectionIndices.push(idx);
-      } else if (sec.page === 'right' && rightRects.length < 3) {
-        rightRects.push(vec);
+      } else if (sec.page === 'right' && this.rightSectionRects.length < 3) {
+        this.rightSectionRects.push(vec);
         this.rightSectionIndices.push(idx);
       }
     });
@@ -339,7 +360,8 @@ export class NewspaperRig {
       bumpMap: this.paperTextures.bumpMap,
       pageSide: 'left',
       mastheadCutV: 0.22,
-      sectionRects: leftRects,
+      sectionRects: this.leftSectionRects,
+      sharedLamps,
     });
     this.rightSpreadMat = createSpreadPageMaterial({
       basePaperMap: this.paperTextures.rightBaseMap,
@@ -348,7 +370,8 @@ export class NewspaperRig {
       bumpMap: this.paperTextures.bumpMap,
       pageSide: 'right',
       mastheadCutV: 0.14,
-      sectionRects: rightRects,
+      sectionRects: this.rightSectionRects,
+      sharedLamps,
     });
     this.materials.push(this.leftSpreadMat, this.rightSpreadMat);
 
@@ -362,9 +385,11 @@ export class NewspaperRig {
     this.rightSpreadMesh.visible = false;
     this.rigPivot.add(this.rightSpreadMesh);
 
-    // 5. Underlying Sweep Base Pages (visible beneath the flipping cascade during 8s sweep)
+    // 5. Underlying Sweep Base Pages (visible beneath the 5-leaf flipping cascade)
     const fallbackSweepMap =
       this.printAssets.sweepPageMaps[0] ?? this.printAssets.backCoverMap;
+    const fullPageRect = [new THREE.Vector4(0, 0, 1, 1)];
+
     this.sweepBaseLeftMat = createSpreadPageMaterial({
       basePaperMap: this.paperTextures.leftBaseMap,
       printMap: fallbackSweepMap,
@@ -372,23 +397,26 @@ export class NewspaperRig {
       bumpMap: this.paperTextures.bumpMap,
       pageSide: 'left',
       mastheadCutV: 1.0,
-      sectionRects: [],
+      sectionRects: fullPageRect,
+      sharedLamps,
     });
     this.sweepBaseLeftMat.uniforms.uMastheadReveal.value = 1.0;
-    this.sweepBaseLeftMat.uniforms.uReadability.value = 1.0;
+    this.sweepBaseLeftMat.uniforms.uSectionClarity.value = [1.0, 1.0, 1.0];
+    this.sweepBaseLeftMat.uniforms.uSectionFocusWave.value = [1.0, 1.0, 1.0];
 
     this.sweepBaseRightMat = createSpreadPageMaterial({
       basePaperMap: this.paperTextures.rightBaseMap,
-      printMap:
-        this.printAssets.sweepPageMaps[1] ?? fallbackSweepMap,
+      printMap: this.printAssets.sweepPageMaps[1] ?? fallbackSweepMap,
       bodyMaskMap: this.printAssets.rightBodyMaskMap,
       bumpMap: this.paperTextures.bumpMap,
       pageSide: 'right',
       mastheadCutV: 1.0,
-      sectionRects: [],
+      sectionRects: fullPageRect,
+      sharedLamps,
     });
     this.sweepBaseRightMat.uniforms.uMastheadReveal.value = 1.0;
-    this.sweepBaseRightMat.uniforms.uReadability.value = 1.0;
+    this.sweepBaseRightMat.uniforms.uSectionClarity.value = [1.0, 1.0, 1.0];
+    this.sweepBaseRightMat.uniforms.uSectionFocusWave.value = [1.0, 1.0, 1.0];
     this.materials.push(this.sweepBaseLeftMat, this.sweepBaseRightMat);
 
     this.sweepBaseLeftMesh = new THREE.Mesh(
@@ -405,7 +433,7 @@ export class NewspaperRig {
     this.sweepBaseRightMesh.visible = false;
     this.rigPivot.add(this.sweepBaseRightMesh);
 
-    // 6. Front Cover Turning Leaf (drops closed, holds, then lifts open 0 -> 1)
+    // 6. Front Cover Turning Leaf (flies in closed, holds in Shot 2, lifts open 0->1, folds closed 1->0)
     const leafGeo = createHingedLeafGeometry(64, 48);
     const trailGeo = createHingedLeafGeometry(28, 16);
     this.geometries.push(leafGeo, trailGeo);
@@ -416,6 +444,8 @@ export class NewspaperRig {
       bumpMap: this.paperTextures.bumpMap,
       curlStrength: 1.12,
       cornerLead: 0.095,
+      transparent: true,
+      sharedLamps,
     });
     this.coverDepthMat = createTurningPageDepthMaterial(this.coverLeafMat);
     this.materials.push(this.coverLeafMat, this.coverDepthMat);
@@ -424,11 +454,14 @@ export class NewspaperRig {
     this.coverLeafMesh.customDepthMaterial = this.coverDepthMat;
     this.coverLeafMesh.castShadow = true;
     this.coverLeafMesh.frustumCulled = false;
-    this.coverLeafMesh.position.set(0, TABLE_TOP_Y + STACK_MAX_THICKNESS + 0.004, 0);
+    this.coverLeafMesh.position.set(
+      0,
+      TABLE_TOP_Y + STACK_MAX_THICKNESS + 0.004,
+      0,
+    );
     this.rigPivot.add(this.coverLeafMesh);
 
-    // 6b. Two subtle fanned trailing inner broadsheet sheets visible during closed Fly-In
-    // so the folded paper reads as layered flexible sheets rather than a solid rectangular block
+    // 6b. Two delicately fanned trailing inner broadsheet sheets visible while closed / flying in
     this.flyUnderLeafAMat = createTurningPageMaterial({
       frontMap: this.printAssets.sweepPageMaps[1] ?? fallbackSweepMap,
       backMap: this.printAssets.backCoverMap,
@@ -436,6 +469,7 @@ export class NewspaperRig {
       curlStrength: 0.9,
       cornerLead: 0.04,
       restArchScale: 0.0,
+      sharedLamps,
     });
     this.flyUnderLeafBMat = createTurningPageMaterial({
       frontMap: this.printAssets.sweepPageMaps[2] ?? fallbackSweepMap,
@@ -444,12 +478,17 @@ export class NewspaperRig {
       curlStrength: 0.9,
       cornerLead: 0.04,
       restArchScale: 0.0,
+      sharedLamps,
     });
     this.materials.push(this.flyUnderLeafAMat, this.flyUnderLeafBMat);
 
     this.flyUnderLeafA = new THREE.Mesh(leafGeo, this.flyUnderLeafAMat);
     this.flyUnderLeafA.frustumCulled = false;
-    this.flyUnderLeafA.position.set(0.02, TABLE_TOP_Y + STACK_MAX_THICKNESS - 0.004, 0.01);
+    this.flyUnderLeafA.position.set(
+      0.02,
+      TABLE_TOP_Y + STACK_MAX_THICKNESS - 0.004,
+      0.01,
+    );
     this.rigPivot.add(this.flyUnderLeafA);
 
     this.flyUnderLeafB = new THREE.Mesh(leafGeo, this.flyUnderLeafBMat);
@@ -458,7 +497,9 @@ export class NewspaperRig {
     this.rigPivot.add(this.flyUnderLeafB);
 
     // 7. Pool of 5 Overlapping Turning Leaves + Paired Motion-Blur Ghost Trails
-    this.schedule = buildSweepSchedule(this.printAssets.sweepPageMaps.length);
+    this.schedule = buildOpeningSweepSchedule(
+      this.printAssets.sweepPageMaps.length,
+    );
 
     for (let i = 0; i < POOL_SIZE; i++) {
       const leafMat = createTurningPageMaterial({
@@ -467,6 +508,7 @@ export class NewspaperRig {
         bumpMap: this.paperTextures.bumpMap,
         curlStrength: 1.0,
         cornerLead: 0.075,
+        sharedLamps,
       });
       const depthMat = createTurningPageDepthMaterial(leafMat);
       const leafMesh = new THREE.Mesh(leafGeo, leafMat);
@@ -478,7 +520,7 @@ export class NewspaperRig {
 
       const trailMat = createMotionTrailMaterial({
         curlStrength: 1.0,
-        trailSpan: 0.26,
+        trailSpan: 0.24,
       });
       const trailMesh = new THREE.Mesh(trailGeo, trailMat);
       trailMesh.frustumCulled = false;
@@ -497,16 +539,52 @@ export class NewspaperRig {
     }
   }
 
+  private findPageActiveIndex(
+    page: PageSide,
+    activeSectionRect?: ActiveSectionHighlight | null,
+  ): number {
+    if (!activeSectionRect || activeSectionRect.page !== page) return -1;
+    const rects =
+      page === 'left' ? this.leftSectionRects : this.rightSectionRects;
+    for (let i = 0; i < rects.length; i++) {
+      const r = rects[i];
+      if (
+        Math.abs(r.x - activeSectionRect.rect.u) < 0.003 &&
+        Math.abs(r.y - activeSectionRect.rect.v) < 0.003
+      ) {
+        return i;
+      }
+    }
+    return -1;
+  }
+
   public update(
     timeline: TimelineState,
-    readability: number,
+    sectionClarities: number[],
     activeSectionRect?: ActiveSectionHighlight | null,
+    lampPositions?: LampPositionPair,
   ): void {
+    // Sync live overhead twin-lamp positions into all shader materials in one copy
+    if (lampPositions) {
+      this.sharedLamp1Pos.copy(lampPositions.lamp1);
+      this.sharedLamp2Pos.copy(lampPositions.lamp2);
+    }
+
     const t = timeline.time;
+    const st = timeline.stageTime;
+    const phase = timeline.phase;
+
+    // Frame delta for focus-crystallize waves & golden sheen sweep
+    const dt =
+      this.lastClock < 0 || t < this.lastClock
+        ? 0.016
+        : Math.min(0.1, Math.max(0, t - this.lastClock));
+    this.lastClock = t;
+
     const sweepMaps = this.printAssets.sweepPageMaps;
     const fallbackMap = sweepMaps[0] ?? this.printAssets.backCoverMap;
 
-    // --- 1. Dramatic 2.8s Sweeping Fly-In Trajectory, Aerodynamic Banking & Float ---
+    // --- 1. Stage-Driven Pose, Aerodynamic Glider Arc, Breathing Float & Reverse Fold ---
     let flyX = 0;
     let flyY = 0;
     let flyZ = 0;
@@ -515,66 +593,99 @@ export class NewspaperRig {
     let tiltZ = 0;
     let dropFlex = 0;
     let fanSpread = 0;
+    let coverSheen = -1.0;
 
-    if (t < TIMING.dropDuration) {
-      const u = clamp01(t / TIMING.dropDuration);
+    if (phase === 'flyIn') {
+      const u = clamp01(timeline.flyInProgress);
       const easePos = easeOutQuart(u);
       const easeSettle = easeInOutCubic(u);
       const airArc = Math.sin(u * Math.PI);
       const rem = 1 - easePos;
 
-      // Sweeps gracefully in from upper-left/far space along a curved glider arc
-      flyX = -6.8 * rem + Math.sin(u * Math.PI) * 1.15;
-      flyY = 4.9 * Math.pow(1 - u, 2.2) + Math.sin(u * Math.PI * 1.35) * 0.42 * (1 - u);
-      flyZ = -5.4 * rem - Math.sin(u * Math.PI) * 0.65;
+      // Sleek dramatic kinetic glider fly-in across the twin warm overhead lamp beams
+      flyX = -6.6 * rem + Math.sin(u * Math.PI) * 1.15;
+      flyY =
+        4.6 * Math.pow(1 - u, 2.1) +
+        Math.sin(u * Math.PI * 1.35) * 0.45 * (1 - u);
+      flyZ = -5.2 * rem - Math.sin(u * Math.PI) * 0.65;
 
-      // Expressive aerodynamic roll/pitch/yaw as the broadsheet glides & levels out
-      tiltZ = 0.42 * Math.pow(1 - easeSettle, 1.35) - 0.14 * airArc;
+      // Expressive aerodynamic roll/pitch/yaw as the folded paper banks and levels out
+      tiltZ = 0.44 * Math.pow(1 - easeSettle, 1.35) - 0.14 * airArc;
       tiltX = -0.34 * Math.pow(1 - easeSettle, 1.25) + 0.08 * airArc;
-      tiltY = 0.46 * Math.pow(1 - easeSettle, 1.4);
+      tiltY = 0.48 * Math.pow(1 - easeSettle, 1.4);
 
-      // Billowing paper flex peaks mid-flight, settling to a soft organic sheet drape at rest
-      dropFlex = 0.08 + 0.88 * Math.sin(Math.pow(u, 0.82) * Math.PI);
+      dropFlex = 0.1 + 0.9 * Math.sin(Math.pow(u, 0.8) * Math.PI);
       fanSpread = Math.sin(Math.pow(u, 0.85) * Math.PI);
-    } else if (timeline.openCoverProgress < 0.02) {
-      // Gentle zero-gravity poise during the 1s closed-cover hold
-      const holdT = t - TIMING.dropDuration;
-      flyY = Math.sin(holdT * 2.1) * 0.045;
-      tiltZ = Math.sin(holdT * 1.4) * 0.012;
-      tiltX = Math.cos(holdT * 1.2) * 0.01;
-      dropFlex = 0.075; // keeps folded broadsheet gently curved, never flat/rigid
-      fanSpread = 0.12;
+    } else if (phase === 'closedReady') {
+      // Shot 2 poise: crisp centered cover with living breathing float & micro-tilt
+      flyY = Math.sin(st * 1.8) * 0.035;
+      tiltZ = Math.sin(st * 1.15) * 0.011;
+      tiltX = Math.cos(st * 0.95) * 0.009;
+      tiltY = Math.sin(st * 0.72) * 0.007;
+      dropFlex = 0.065;
+      fanSpread = 0.1;
+
+      // Gentle golden lamp shimmer sweeping once right after the Shot 1 -> Shot 2 hard cut
+      if (st >= 0.1 && st <= 1.2) {
+        coverSheen = clamp01((st - 0.1) / 1.1);
+      }
+    } else if (phase === 'opening') {
+      // Smoothly damp out breathing poise as the cover opens & spread expands
+      const settleDamp = 1 - easeOutCubic(clamp01(st / 0.45));
+      flyY = Math.sin(t * 1.35) * 0.018 * (1 - settleDamp);
+      dropFlex = 0.065 * settleDamp;
+      fanSpread = 0.1 * settleDamp;
+    } else if (phase === 'openInteractive') {
+      // Sculpted open broadsheet with refined micro-breathing float
+      flyY = Math.sin(t * 1.35) * 0.018;
+    } else if (phase === 'closing') {
+      // Smooth reverse fold back into closedReady poise
+      const closeP = clamp01(timeline.closeProgress);
+      const openWeight = 1 - easeInOutCubic(closeP);
+      flyY = Math.sin(t * 1.35) * 0.018 * openWeight;
+      dropFlex = 0.065 * clamp01((closeP - 0.82) / 0.18);
+      fanSpread = 0.1 * clamp01((closeP - 0.85) / 0.15);
     }
 
-    // --- 2. Centered Closed -> Centered Open Spread Horizontal Glide ---
+    // --- 2. Horizontal Centering Glide (Closed -PAGE_WIDTH/2 <-> Open 0) ---
     const openP = clamp01(timeline.openCoverProgress);
     const pivotX = -PAGE_WIDTH * 0.5 * (1 - openP) + flyX;
     this.rigPivot.position.set(pivotX, flyY, flyZ);
     this.rigPivot.rotation.set(tiltX, tiltY, tiltZ);
 
-    // --- 3. Physical Paper Stack Thickness Transfer (Right -> Left) ---
-    const transferRatio = clamp01(
-      openP * 0.15 + timeline.sweepProgress * 0.72 + timeline.settleProgress * 0.13,
-    );
+    // --- 3. Physical Paper Stack Thickness Transfer (Right <-> Left) ---
+    const transferRatio =
+      phase === 'closing'
+        ? clamp01(openP)
+        : clamp01(
+            openP * 0.15 +
+              timeline.sweepProgress * 0.72 +
+              timeline.settleProgress * 0.13,
+          );
     const rightScaleY = Math.max(0.35, 1.0 - 0.58 * transferRatio);
     const leftScaleY = Math.max(0.08, 0.08 + 0.54 * transferRatio);
 
-    // Hide solid inset stack during airborne fly-in so fanned thin leaves define the silhouette
-    const showStacks = t >= TIMING.dropDuration * 0.88;
+    const showStacks =
+      phase !== 'flyIn' || timeline.flyInProgress >= 0.86;
     this.rightStackMesh.visible = showStacks;
     this.rightStackMesh.scale.y = rightScaleY;
     this.rightStackMesh.position.y =
       TABLE_TOP_Y + STACK_MAX_THICKNESS * rightScaleY * 0.5;
 
-    this.leftStackMesh.visible = showStacks && openP > 0.04;
+    this.leftStackMesh.visible = showStacks && openP > 0.05;
     this.leftStackMesh.scale.y = leftScaleY;
     this.leftStackMesh.position.y =
       TABLE_TOP_Y + STACK_MAX_THICKNESS * leftScaleY * 0.5;
 
     this.spineCordMesh.visible = openP > 0.08;
 
-    // Fanned inner leaves visible while closed/flying in, cleanly hidden once cover opens
-    const showFannedLeaves = openP < 0.06;
+    // --- 4. Fanned Trailing Inner Broadsheet Leaves (Closed / Fly-In / End of Close) ---
+    const showFannedLeaves =
+      phase === 'flyIn' ||
+      phase === 'closedReady' ||
+      (phase === 'opening' && openP < 0.06) ||
+      (phase === 'closing' && openP < 0.06);
+
     this.flyUnderLeafA.visible = showFannedLeaves;
     this.flyUnderLeafB.visible = showFannedLeaves;
     if (showFannedLeaves) {
@@ -583,7 +694,11 @@ export class NewspaperRig {
         TABLE_TOP_Y + STACK_MAX_THICKNESS - 0.008 - fanSpread * 0.045,
         0.015 + fanSpread * 0.03,
       );
-      this.flyUnderLeafA.rotation.set(0, -fanSpread * 0.025, -fanSpread * 0.045);
+      this.flyUnderLeafA.rotation.set(
+        0,
+        -fanSpread * 0.025,
+        -fanSpread * 0.045,
+      );
       this.flyUnderLeafAMat.uniforms.uTime.value = t;
       this.flyUnderLeafAMat.uniforms.uDropFlex.value = dropFlex * 0.82;
 
@@ -592,56 +707,78 @@ export class NewspaperRig {
         TABLE_TOP_Y - 0.004 - fanSpread * 0.095,
         -0.015 - fanSpread * 0.035,
       );
-      this.flyUnderLeafB.rotation.set(0, fanSpread * 0.03, -fanSpread * 0.085);
+      this.flyUnderLeafB.rotation.set(
+        0,
+        fanSpread * 0.03,
+        -fanSpread * 0.085,
+      );
       this.flyUnderLeafBMat.uniforms.uTime.value = t;
       this.flyUnderLeafBMat.uniforms.uDropFlex.value = dropFlex * 0.65;
     }
 
-    // --- 5. Front Cover Leaf ---
-    const coverActive = openP < 0.995;
+    // --- 5. Front Cover Turning Leaf ---
+    const isClosing = phase === 'closing';
+    const coverActive =
+      phase === 'flyIn' ||
+      phase === 'closedReady' ||
+      (phase === 'opening' && openP < 0.995) ||
+      isClosing;
+
     this.coverLeafMesh.visible = coverActive;
     if (coverActive) {
       const rightTopY =
         TABLE_TOP_Y + STACK_MAX_THICKNESS * rightScaleY + 0.006;
-      const openClearanceY = PAPER_REST_Y + 0.026;
+      const openClearanceY = PAPER_REST_Y + 0.028;
       const archBlend = clamp01(openP / 0.08);
       this.coverLeafMesh.position.y =
-        rightTopY * (1 - archBlend) + Math.max(rightTopY, openClearanceY) * archBlend;
+        rightTopY * (1 - archBlend) +
+        Math.max(rightTopY, openClearanceY) * archBlend;
+
+      // Smooth fade-in as the cover lifts off the left spread at the start of closing
+      const closeOpacity = isClosing
+        ? easeOutCubic(clamp01(timeline.closeProgress / 0.12))
+        : 1.0;
+
+      // During closing, back face uses crisp leftBaseMap so lifting off the spread looks seamless
+      this.coverLeafMat.uniforms.uBackMap.value = isClosing
+        ? this.paperTextures.leftBaseMap
+        : fallbackMap;
       this.coverLeafMat.uniforms.uTurnProgress.value = openP;
       this.coverLeafMat.uniforms.uRestArchScale.value = archBlend;
       this.coverLeafMat.uniforms.uVelocity.value =
-        Math.sin(openP * Math.PI) * 0.48;
+        Math.sin(openP * Math.PI) * (isClosing ? 0.34 : 0.48);
       this.coverLeafMat.uniforms.uTime.value = t;
       this.coverLeafMat.uniforms.uDropFlex.value = dropFlex;
+      this.coverLeafMat.uniforms.uOpacity.value = closeOpacity;
+      this.coverLeafMat.uniforms.uSheenTime.value = coverSheen;
     }
 
-    // --- 6. Active Sweep Leaves (5-Slot Pool) & Motion-Blur Trails ---
+    // --- 6. Active Sweep Leaves (5-Slot Pool scheduled on opening stageTime) ---
     const finalTurn = this.schedule[this.schedule.length - 1];
-    const finalLeafStarted = t >= finalTurn.startTime;
-    const finalLeafFinished = t >= finalTurn.endTime;
+    const inOpening = phase === 'opening';
+    const finalLeafStarted = inOpening && st >= finalTurn.startTime;
+    const finalLeafFinished = inOpening && st >= finalTurn.endTime;
 
-    // Collect active turns at current timestamp `t` (deterministic & scrub-safe),
-    // ordered oldest -> newest so each newer leaf gets strictly higher turnOrder elevation.
     const activeTurns: Array<{ turn: ScheduledLeafTurn; p: number }> = [];
     let completedCount = 0;
 
-    for (let i = 0; i < this.schedule.length; i++) {
-      const turn = this.schedule[i];
-      if (t >= turn.endTime) {
-        completedCount++;
-      } else if (t >= turn.startTime) {
-        const rawP = clamp01(
-          (t - turn.startTime) / (turn.endTime - turn.startTime),
-        );
-        // Final leaf uses softer landing curve; fast mid-sweep leaves feel snappy & aerodynamic
-        const easedP = turn.isFinalLeaf
-          ? easeInOutCubic(rawP)
-          : easeOutCubic(rawP * 0.35 + easeInOutCubic(rawP) * 0.65);
-        activeTurns.push({ turn, p: easedP });
+    if (inOpening) {
+      for (let i = 0; i < this.schedule.length; i++) {
+        const turn = this.schedule[i];
+        if (st >= turn.endTime) {
+          completedCount++;
+        } else if (st >= turn.startTime) {
+          const rawP = clamp01(
+            (st - turn.startTime) / (turn.endTime - turn.startTime),
+          );
+          const easedP = turn.isFinalLeaf
+            ? easeInOutCubic(rawP)
+            : easeOutCubic(rawP * 0.35 + easeInOutCubic(rawP) * 0.65);
+          activeTurns.push({ turn, p: easedP });
+        }
       }
     }
 
-    // Track dominant overhead shadow from airborne leaves onto the resting spread
     let shadowWeightedX = 0;
     let shadowWeightSum = 0;
 
@@ -661,15 +798,13 @@ export class NewspaperRig {
         ? this.paperTextures.leftBaseMap
         : (sweepMaps[turn.backTexIndex] ?? fallbackMap);
 
-      // Strict turn-order vertical stratification above the sculpted resting spread
-      // (spread sits at PAPER_REST_Y + 0.002 + restContour; each turning leaf includes exact
-      // restContour in vertex shader plus +0.016 base clearance and +0.016 per newer turnOrder).
+      // Strict turn-order vertical stratification above sculpted resting spread (zero Z-fighting)
       const turnOrder = slotIdx;
       const settleClearance = turn.isFinalLeaf
-        ? 0.016 - 0.012 * clamp01((p - 0.84) / 0.16)
-        : 0.016;
+        ? 0.018 - 0.014 * clamp01((p - 0.84) / 0.16)
+        : 0.018;
       const baseLiftY =
-        PAPER_REST_Y + 0.002 + settleClearance + turnOrder * 0.016;
+        PAPER_REST_Y + 0.002 + settleClearance + turnOrder * 0.018;
 
       slot.leafMesh.visible = true;
       slot.leafMesh.position.y = baseLiftY;
@@ -683,10 +818,13 @@ export class NewspaperRig {
       slot.leafMat.uniforms.uVelocity.value = timeline.sweepVelocity;
       slot.leafMat.uniforms.uTime.value = t;
       slot.leafMat.uniforms.uDropFlex.value = 0.0;
+      slot.leafMat.uniforms.uSheenTime.value = -1.0;
 
-      // Coupled motion-blur ghost ribbon trails behind fast leaves
       const showTrail =
-        timeline.sweepVelocity > 0.06 && p > 0.06 && p < 0.94 && !turn.isFinalLeaf;
+        timeline.sweepVelocity > 0.06 &&
+        p > 0.06 &&
+        p < 0.94 &&
+        !turn.isFinalLeaf;
       slot.trailMesh.visible = showTrail;
       if (showTrail) {
         slot.trailMesh.position.y = baseLiftY + 0.012;
@@ -696,40 +834,46 @@ export class NewspaperRig {
         slot.trailMat.uniforms.uTime.value = t;
       }
 
-      // Accumulate analytical soft overhead shadow projection (key light comes from +X)
       const env = Math.sin(p * Math.PI);
-      const leafCenterX = Math.cos(p * Math.PI) * PAGE_WIDTH * 0.45 - 0.55;
+      const leafCenterX = Math.cos(p * Math.PI) * PAGE_WIDTH * 0.45 - 0.25;
       shadowWeightedX += leafCenterX * env;
       shadowWeightSum += env;
     }
 
-    // Cover leaf also casts soft moving shadow on open spread while lifting
-    if (openP > 0.02 && openP < 0.98) {
+    if ((inOpening || isClosing) && openP > 0.02 && openP < 0.98) {
       const coverEnv = Math.sin(openP * Math.PI);
-      shadowWeightedX += (Math.cos(openP * Math.PI) * PAGE_WIDTH * 0.42 - 0.5) * coverEnv;
+      shadowWeightedX +=
+        (Math.cos(openP * Math.PI) * PAGE_WIDTH * 0.42 - 0.2) * coverEnv;
       shadowWeightSum += coverEnv;
     }
 
     const shadowCenterX =
       shadowWeightSum > 0.01 ? shadowWeightedX / shadowWeightSum : 0;
-    const shadowStrength = clamp01(shadowWeightSum * 0.65);
+    const shadowStrength = clamp01(shadowWeightSum * 0.68);
 
     // --- 7. Underlying Sweep Base vs. Final Sculpted Spread Visibility ---
-    // Right side switches to the blank final rightSpreadMesh the moment the final leaf begins lifting!
-    const showRightFinal = finalLeafStarted || timeline.isInteractive;
-    // Left side switches to the blank/revealing leftSpreadMesh the moment the final leaf settles!
-    const showLeftFinal = finalLeafFinished || timeline.isInteractive;
+    const showRightFinal =
+      phase === 'openInteractive' ||
+      finalLeafStarted ||
+      (isClosing && openP > 0.05);
+    const showLeftFinal =
+      phase === 'openInteractive' ||
+      finalLeafFinished ||
+      (isClosing && openP > 0.84);
 
     this.rightSpreadMesh.visible = showRightFinal;
     this.leftSpreadMesh.visible = showLeftFinal;
 
-    this.sweepBaseRightMesh.visible = openP > 0.05 && !showRightFinal;
-    this.sweepBaseLeftMesh.visible = openP > 0.22 && !showLeftFinal;
+    this.sweepBaseRightMesh.visible =
+      inOpening && openP > 0.05 && !showRightFinal;
+    this.sweepBaseLeftMesh.visible =
+      inOpening && openP > 0.22 && !showLeftFinal;
 
     if (this.sweepBaseRightMesh.visible) {
       const rightIdx = (completedCount + 1) % Math.max(1, sweepMaps.length);
       this.sweepBaseRightMat.uniforms.uPrintMap.value =
         sweepMaps[rightIdx] ?? fallbackMap;
+      this.sweepBaseRightMat.uniforms.uTime.value = t;
       this.sweepBaseRightMat.uniforms.uSweepShadow.value.set(
         shadowCenterX,
         shadowStrength,
@@ -738,9 +882,10 @@ export class NewspaperRig {
     }
 
     if (this.sweepBaseLeftMesh.visible) {
-      const leftIdx = completedCount % Math.max(1, sweepMaps.length);
+      const leftIdx = (completedCount + 2) % Math.max(1, sweepMaps.length);
       this.sweepBaseLeftMat.uniforms.uPrintMap.value =
         sweepMaps[leftIdx] ?? fallbackMap;
+      this.sweepBaseLeftMat.uniforms.uTime.value = t;
       this.sweepBaseLeftMat.uniforms.uSweepShadow.value.set(
         shadowCenterX,
         shadowStrength,
@@ -748,15 +893,70 @@ export class NewspaperRig {
       );
     }
 
-    // --- 8. Final Spread Sequential Ink Reveal, Overview Veil & Active Focus Vignette ---
-    const safeReadability = clamp01(readability);
-    const hasAnyActive = activeSectionRect != null ? 1.0 : 0.0;
+    // --- 8. Target-Directed Per-Section Clarity, Focus-Crystallize Wave & Golden Sheen ---
+    const activeKey =
+      phase === 'openInteractive' && activeSectionRect
+        ? `${activeSectionRect.page}:${activeSectionRect.rect.u.toFixed(3)}:${activeSectionRect.rect.v.toFixed(3)}`
+        : '';
 
-    // Left page uniforms
+    if (activeKey !== this.lastActiveKey) {
+      this.lastActiveKey = activeKey;
+      if (activeKey !== '') {
+        this.activeSheenProgress = 0.0;
+      }
+    }
+
+    if (this.activeSheenProgress >= 0 && this.activeSheenProgress < 1.0) {
+      this.activeSheenProgress = Math.min(
+        1.0,
+        this.activeSheenProgress + dt / ACTIVE_SHEEN_DURATION,
+      );
+    }
+
+    // Update per-section focus-crystallize wave clocks (0..5)
+    for (let i = 0; i < 6; i++) {
+      const rawClarity =
+        phase === 'openInteractive' ? clamp01(sectionClarities[i] ?? 0) : 0;
+      const prevC = this.prevClarities[i];
+      if (rawClarity > 0.04 && prevC <= 0.04) {
+        // Freshly activated section: start silky top-to-bottom crystallize wave
+        this.focusWaves[i] = 0.0;
+      }
+      if (rawClarity > 0.02) {
+        this.focusWaves[i] = Math.min(
+          1.0,
+          this.focusWaves[i] + dt / FOCUS_WAVE_DURATION,
+        );
+      } else {
+        this.focusWaves[i] = 0.0;
+      }
+      this.prevClarities[i] = rawClarity;
+    }
+
+    // Determine spread golden sheen (settled at end of opening, or active section change)
+    let spreadSheen = -1.0;
+    if (inOpening && st >= 5.15 && st <= 5.95) {
+      spreadSheen = clamp01((st - 5.15) / 0.8);
+    } else if (
+      phase === 'openInteractive' &&
+      this.activeSheenProgress > 0 &&
+      this.activeSheenProgress < 1.0
+    ) {
+      spreadSheen = this.activeSheenProgress;
+    }
+
+    const hasAnyActive =
+      phase === 'openInteractive' && activeSectionRect != null ? 1.0 : 0.0;
+
+    // --- 9. Update Left Spread Uniforms ---
     this.leftSpreadMat.uniforms.uMastheadReveal.value = timeline.mastheadReveal;
-    this.leftSpreadMat.uniforms.uReadability.value = safeReadability;
     this.leftSpreadMat.uniforms.uTime.value = t;
     this.leftSpreadMat.uniforms.uHasAnyActiveSection.value = hasAnyActive;
+    this.leftSpreadMat.uniforms.uSheenTime.value = spreadSheen;
+    this.leftSpreadMat.uniforms.uActiveSectionIdx.value =
+      phase === 'openInteractive'
+        ? this.findPageActiveIndex('left', activeSectionRect)
+        : -1.0;
     this.leftSpreadMat.uniforms.uSweepShadow.value.set(
       shadowCenterX,
       shadowStrength,
@@ -765,15 +965,32 @@ export class NewspaperRig {
 
     const leftReveals = this.leftSpreadMat.uniforms.uSectionReveals
       .value as number[];
+    const leftClarity = this.leftSpreadMat.uniforms.uSectionClarity
+      .value as number[];
+    const leftWaves = this.leftSpreadMat.uniforms.uSectionFocusWave
+      .value as number[];
+
     for (let i = 0; i < 3; i++) {
       const secIdx = this.leftSectionIndices[i];
       leftReveals[i] =
         secIdx !== undefined ? (timeline.sectionReveals[secIdx] ?? 0) : 0;
+      leftClarity[i] =
+        phase === 'openInteractive' && secIdx !== undefined
+          ? clamp01(sectionClarities[secIdx] ?? 0)
+          : 0;
+      leftWaves[i] =
+        phase === 'openInteractive' && secIdx !== undefined
+          ? this.focusWaves[secIdx]
+          : 0;
     }
 
     const leftActiveVec = this.leftSpreadMat.uniforms.uActiveRect
       .value as THREE.Vector4;
-    if (activeSectionRect && activeSectionRect.page === 'left') {
+    if (
+      phase === 'openInteractive' &&
+      activeSectionRect &&
+      activeSectionRect.page === 'left'
+    ) {
       leftActiveVec.set(
         activeSectionRect.rect.u,
         activeSectionRect.rect.v,
@@ -784,11 +1001,16 @@ export class NewspaperRig {
       leftActiveVec.set(0, 0, 0, 0);
     }
 
-    // Right page uniforms
-    this.rightSpreadMat.uniforms.uMastheadReveal.value = timeline.mastheadReveal;
-    this.rightSpreadMat.uniforms.uReadability.value = safeReadability;
+    // --- 10. Update Right Spread Uniforms ---
+    this.rightSpreadMat.uniforms.uMastheadReveal.value =
+      timeline.mastheadReveal;
     this.rightSpreadMat.uniforms.uTime.value = t;
     this.rightSpreadMat.uniforms.uHasAnyActiveSection.value = hasAnyActive;
+    this.rightSpreadMat.uniforms.uSheenTime.value = spreadSheen;
+    this.rightSpreadMat.uniforms.uActiveSectionIdx.value =
+      phase === 'openInteractive'
+        ? this.findPageActiveIndex('right', activeSectionRect)
+        : -1.0;
     this.rightSpreadMat.uniforms.uSweepShadow.value.set(
       shadowCenterX,
       shadowStrength,
@@ -797,15 +1019,32 @@ export class NewspaperRig {
 
     const rightReveals = this.rightSpreadMat.uniforms.uSectionReveals
       .value as number[];
+    const rightClarity = this.rightSpreadMat.uniforms.uSectionClarity
+      .value as number[];
+    const rightWaves = this.rightSpreadMat.uniforms.uSectionFocusWave
+      .value as number[];
+
     for (let i = 0; i < 3; i++) {
       const secIdx = this.rightSectionIndices[i];
       rightReveals[i] =
         secIdx !== undefined ? (timeline.sectionReveals[secIdx] ?? 0) : 0;
+      rightClarity[i] =
+        phase === 'openInteractive' && secIdx !== undefined
+          ? clamp01(sectionClarities[secIdx] ?? 0)
+          : 0;
+      rightWaves[i] =
+        phase === 'openInteractive' && secIdx !== undefined
+          ? this.focusWaves[secIdx]
+          : 0;
     }
 
     const rightActiveVec = this.rightSpreadMat.uniforms.uActiveRect
       .value as THREE.Vector4;
-    if (activeSectionRect && activeSectionRect.page === 'right') {
+    if (
+      phase === 'openInteractive' &&
+      activeSectionRect &&
+      activeSectionRect.page === 'right'
+    ) {
       rightActiveVec.set(
         activeSectionRect.rect.u,
         activeSectionRect.rect.v,

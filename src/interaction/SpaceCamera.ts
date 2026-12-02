@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { PAPER_REST_Y, sectionToFocusTarget } from '../config/theme';
-import { TIMING, clamp01, easeInOutCubic, easeInOutQuart, easeOutCubic } from '../config/timing';
-import type { NewspaperSection, TimelineState } from '../types';
+import { clamp01, easeInOutCubic, easeInOutQuart, easeOutCubic } from '../config/timing';
+import type { AnimationPhase, NewspaperSection, TimelineState } from '../types';
 
 export interface SpaceCameraOptions {
   fov?: number;
@@ -11,14 +11,27 @@ export interface SpaceCameraOptions {
 
 type FocusChangeCallback = (sectionId: string | null) => void;
 
-// Cinematic fly-in, hold & overview framing constants (sized for longer 8.8 × 7.2 broadsheet)
-const INTRO_FLY_START_POS = new THREE.Vector3(-3.8, 3.8, 10.4);
-const INTRO_FLY_START_LOOK = new THREE.Vector3(-2.1, 2.0, -1.6);
+// ---------------------------------------------------------------------------
+// Two-Shot Camera Choreography Constants
+// ---------------------------------------------------------------------------
 
-const INTRO_DROP_POS = new THREE.Vector3(0.45, 10.9, 6.7);
-const INTRO_DROP_LOOK = new THREE.Vector3(0.0, 0.0, 0.25);
+// Shot 1 (0.0s - 2.2s): Low-angle kinetic tracking shot alongside incoming newspaper
+const SHOT1_START_POS = new THREE.Vector3(-4.8, 2.3, 6.8);
+const SHOT1_START_LOOK = new THREE.Vector3(-1.6, 1.5, -1.2);
 
-const OVERVIEW_POS = new THREE.Vector3(0.0, 12.8, 4.3);
+const SHOT1_END_POS = new THREE.Vector3(-1.5, 3.6, 5.4);
+const SHOT1_END_LOOK = new THREE.Vector3(-0.2, 0.3, -0.1);
+
+// Shot 2 (Hard Cut at 2.2s): Poised authoritative readable angle for closed front cover
+const CLOSED_SHOT2_POS = new THREE.Vector3(0.0, 10.8, 5.0);
+const CLOSED_SHOT2_LOOK = new THREE.Vector3(0.0, 0.0, 0.12);
+
+// End of 5-leaf sweep before graceful zoom-out into full open overview
+const SWEEP_END_POS = new THREE.Vector3(0.08, 11.45, 5.65);
+const SWEEP_END_LOOK = new THREE.Vector3(0.0, -0.08, 0.18);
+
+// Wide open readable overview framing the 8.8 x 7.2 broadsheet spread
+const OVERVIEW_POS = new THREE.Vector3(0.0, 12.6, 4.1);
 const OVERVIEW_LOOK = new THREE.Vector3(0.0, 0.0, 0.14);
 
 // Spatial free-roam safety bounds
@@ -34,7 +47,7 @@ const MIN_POLAR_ANGLE = THREE.MathUtils.degToRad(6);
 const MAX_POLAR_ANGLE = THREE.MathUtils.degToRad(46);
 const MAX_AZIMUTH_ANGLE = THREE.MathUtils.degToRad(45);
 
-// Readability veil thresholds (0.0 at overview -> 1.0 when zoomed/focused)
+// Readability factor thresholds (0.0 at overview -> 1.0 when zoomed/focused)
 const READABILITY_OVERVIEW_Y = 9.8;
 const READABILITY_CRISP_Y = 6.2;
 
@@ -61,20 +74,28 @@ export class SpaceCamera {
   private currentTarget = new THREE.Vector3().copy(OVERVIEW_LOOK);
   private desiredTarget = new THREE.Vector3().copy(OVERVIEW_LOOK);
 
-  private currentDistance = 11.45;
-  private desiredDistance = 11.45;
+  private currentDistance = 13.25;
+  private desiredDistance = 13.25;
 
-  private currentPolar = THREE.MathUtils.degToRad(18.8);
-  private desiredPolar = THREE.MathUtils.degToRad(18.8);
+  private currentPolar = THREE.MathUtils.degToRad(17.5);
+  private desiredPolar = THREE.MathUtils.degToRad(17.5);
 
   private currentAzimuth = 0;
   private desiredAzimuth = 0;
 
-  // Intro & transition bookkeeping
+  // Stage transition & focus bookkeeping
+  private lastPhase: AnimationPhase | null = null;
   private interactiveUnlocked = false;
   private activeSectionId: string | null = null;
   private focusedCenter = new THREE.Vector3();
   private focusReadability = 0;
+
+  // Captured transition anchors for seamless stage handoffs (opening & closing)
+  private readonly openingStartPos = new THREE.Vector3().copy(CLOSED_SHOT2_POS);
+  private readonly openingStartLook = new THREE.Vector3().copy(CLOSED_SHOT2_LOOK);
+  private readonly closeStartPos = new THREE.Vector3().copy(OVERVIEW_POS);
+  private readonly closeStartLook = new THREE.Vector3().copy(OVERVIEW_LOOK);
+  private readonly lastLookAt = new THREE.Vector3().copy(SHOT1_START_LOOK);
 
   // Pointer interaction state
   private isDragging = false;
@@ -90,6 +111,7 @@ export class SpaceCamera {
   private readonly tmpSweepEndPos = new THREE.Vector3();
   private readonly tmpSweepEndLook = new THREE.Vector3();
   private readonly tmpOverviewPos = new THREE.Vector3();
+  private readonly tmpClosedPos = new THREE.Vector3();
 
   constructor(domElement: HTMLElement, options: SpaceCameraOptions = {}) {
     this.domElement = domElement;
@@ -105,8 +127,9 @@ export class SpaceCamera {
       options.far ?? 120,
     );
 
-    this.camera.position.copy(INTRO_FLY_START_POS);
-    this.camera.lookAt(INTRO_FLY_START_LOOK);
+    this.camera.position.copy(SHOT1_START_POS);
+    this.camera.lookAt(SHOT1_START_LOOK);
+    this.lastLookAt.copy(SHOT1_START_LOOK);
 
     this.syncOrbitalToOverview(true);
     this.bindEvents();
@@ -114,18 +137,27 @@ export class SpaceCamera {
 
   public update(dt: number, timeline: TimelineState): void {
     const safeDt = Math.min(Math.max(dt, 0.0001), 0.1);
+    const phaseChanged = this.lastPhase !== timeline.phase;
+
+    if (phaseChanged) {
+      this.handlePhaseTransition(this.lastPhase, timeline.phase);
+      this.lastPhase = timeline.phase;
+    }
 
     if (!timeline.isInteractive) {
       if (this.interactiveUnlocked) {
         this.interactiveUnlocked = false;
+        this.isDragging = false;
+        this.dragMode = null;
+        this.activePointerId = null;
         this.domElement.classList.remove('cursor-grab', 'cursor-grabbing');
       }
       this.focusReadability = expDamp(this.focusReadability, 0, 8, safeDt);
-      this.updateIntroChoreography(timeline);
+      this.updateStageChoreography(timeline);
       return;
     }
 
-    // First frame entering interactive mode
+    // First frame entering openInteractive mode
     if (!this.interactiveUnlocked) {
       this.interactiveUnlocked = true;
       this.domElement.classList.add('cursor-grab');
@@ -150,6 +182,7 @@ export class SpaceCamera {
     this.currentAzimuth = expDamp(this.currentAzimuth, this.desiredAzimuth, angleLambda, safeDt);
 
     this.applyOrbitalToCamera();
+    this.lastLookAt.copy(this.currentTarget);
 
     // Smoothly blend focus readability factor
     const targetFocusRead = this.activeSectionId ? 1.0 : 0.0;
@@ -163,9 +196,9 @@ export class SpaceCamera {
     const tanHalfV = Math.tan(vFovRad * 0.5);
     const tanHalfH = tanHalfV * Math.max(0.5, this.camera.aspect);
 
-    // ~14% horizontal margin and ~24% vertical margin so bottom pull-quotes clear the HUD bar
+    // Tight, crisp classroom reading framing with HUD clearance for bottom pull-quote & Next button
     const reqHeightV = (target.worldHeight * 1.24) / (2 * tanHalfV);
-    const reqHeightH = (target.worldWidth * 1.14) / (2 * tanHalfH);
+    const reqHeightH = (target.worldWidth * 1.15) / (2 * tanHalfH);
 
     const idealY = THREE.MathUtils.clamp(
       Math.max(reqHeightV, reqHeightH),
@@ -174,7 +207,7 @@ export class SpaceCamera {
     );
 
     // Slight editorial angle (nearly top-down)
-    const zOffset = 0.55;
+    const zOffset = 0.52;
     const polar = THREE.MathUtils.clamp(
       Math.atan2(zOffset, idealY),
       MIN_POLAR_ANGLE,
@@ -182,9 +215,9 @@ export class SpaceCamera {
     );
     const distance = Math.hypot(idealY, zOffset);
 
-    // Nudge lookAt.z slightly downward (+z) so the focused section sits cleanly above the bottom HUD
+    // Nudge lookAt.z slightly downward (+z) so the focused section & Next button clear the bottom HUD
     const targetZ = THREE.MathUtils.clamp(
-      target.worldCenter.z + target.worldHeight * 0.055,
+      target.worldCenter.z + target.worldHeight * 0.05,
       PAN_Z_MIN,
       PAN_Z_MAX,
     );
@@ -231,6 +264,7 @@ export class SpaceCamera {
 
   public resetForReplay(): void {
     this.setActiveSectionId(null);
+    this.lastPhase = null;
     this.interactiveUnlocked = false;
     this.focusReadability = 0;
     this.isDragging = false;
@@ -238,8 +272,9 @@ export class SpaceCamera {
     this.activePointerId = null;
     this.domElement.classList.remove('cursor-grab', 'cursor-grabbing');
 
-    this.camera.position.copy(INTRO_FLY_START_POS);
-    this.camera.lookAt(INTRO_FLY_START_LOOK);
+    this.camera.position.copy(SHOT1_START_POS);
+    this.camera.lookAt(SHOT1_START_LOOK);
+    this.lastLookAt.copy(SHOT1_START_LOOK);
     this.syncOrbitalToOverview(true);
   }
 
@@ -258,10 +293,9 @@ export class SpaceCamera {
 
     // If parked in overview without active section, gently re-adapt distance for aspect ratio
     if (this.interactiveUnlocked && !this.activeSectionId && !this.isDragging) {
-      const overview = this.getAspectAdjustedOverviewPos(this.tmpOverviewPos);
+      const overview = this.getAspectAdjustedPos(OVERVIEW_POS, OVERVIEW_LOOK, this.tmpOverviewPos);
       const offset = overview.clone().sub(OVERVIEW_LOOK);
       const overviewDist = offset.length();
-      // Only re-adapt if user hasn't manually zoomed far away from overview
       if (Math.abs(this.desiredDistance - overviewDist) < 1.5) {
         this.desiredDistance = overviewDist;
       }
@@ -281,89 +315,129 @@ export class SpaceCamera {
   }
 
   // ---------------------------------------------------------------------------
-  // Intro Choreography
+  // Stage Transition & Two-Shot Choreography
   // ---------------------------------------------------------------------------
 
-  private updateIntroChoreography(timeline: TimelineState): void {
-    const t = timeline.time;
-    const overviewPos = this.getAspectAdjustedOverviewPos(this.tmpOverviewPos);
-    const dropEnd = TIMING.dropStart + TIMING.dropDuration;
-    const sweepEnd = dropEnd + TIMING.holdDuration + TIMING.sweepDuration;
+  private handlePhaseTransition(
+    prevPhase: AnimationPhase | null,
+    nextPhase: AnimationPhase,
+  ): void {
+    if (nextPhase === 'closedReady') {
+      // INSTANT HARD CUT from Shot 1 -> Shot 2: zero slow blend!
+      const closedPos = this.getAspectAdjustedPos(
+        CLOSED_SHOT2_POS,
+        CLOSED_SHOT2_LOOK,
+        this.tmpClosedPos,
+      );
+      this.camera.position.copy(closedPos);
+      this.camera.lookAt(CLOSED_SHOT2_LOOK);
+      this.lastLookAt.copy(CLOSED_SHOT2_LOOK);
+      return;
+    }
 
-    if (timeline.phase === 'drop') {
-      // Dynamic cinema crane & tracking arc following the broadsheet as it flies in through space
-      const u = clamp01(t / Math.max(0.001, TIMING.dropDuration));
+    if (nextPhase === 'opening') {
+      if (prevPhase === 'closedReady') {
+        this.openingStartPos.copy(this.camera.position);
+        this.openingStartLook.copy(this.lastLookAt);
+      } else {
+        this.getAspectAdjustedPos(CLOSED_SHOT2_POS, CLOSED_SHOT2_LOOK, this.openingStartPos);
+        this.openingStartLook.copy(CLOSED_SHOT2_LOOK);
+      }
+      return;
+    }
+
+    if (nextPhase === 'closing') {
+      if (this.activeSectionId !== null) {
+        this.setActiveSectionId(null);
+      }
+      this.closeStartPos.copy(this.camera.position);
+      this.closeStartLook.copy(this.lastLookAt);
+    }
+  }
+
+  private updateStageChoreography(timeline: TimelineState): void {
+    const overviewPos = this.getAspectAdjustedPos(OVERVIEW_POS, OVERVIEW_LOOK, this.tmpOverviewPos);
+    const closedPos = this.getAspectAdjustedPos(
+      CLOSED_SHOT2_POS,
+      CLOSED_SHOT2_LOOK,
+      this.tmpClosedPos,
+    );
+
+    if (timeline.phase === 'flyIn') {
+      // Shot 1 (0.0s - 2.2s): Heroic low-angle kinetic tracking shot alongside billowing paper
+      const u = clamp01(timeline.flyInProgress);
       const posBlend = easeInOutCubic(u);
       const lookBlend = easeOutCubic(u);
       const arcSwing = Math.sin(u * Math.PI);
 
-      // Sweeps gracefully from low-left tracking angle, swings gently right-outward, and rises cleanly
-      this.tmpPos.lerpVectors(INTRO_FLY_START_POS, INTRO_DROP_POS, posBlend);
-      this.tmpPos.x += arcSwing * 1.85;
-      this.tmpPos.y += arcSwing * 0.75;
-      this.tmpPos.z += arcSwing * 0.9;
+      this.tmpPos.lerpVectors(SHOT1_START_POS, SHOT1_END_POS, posBlend);
+      this.tmpPos.x += arcSwing * 0.42;
+      this.tmpPos.y += arcSwing * 0.2;
+      this.tmpPos.z += arcSwing * 0.28;
 
-      this.tmpLook.lerpVectors(INTRO_FLY_START_LOOK, INTRO_DROP_LOOK, lookBlend);
-      this.tmpLook.y += Math.sin(u * Math.PI) * 0.35;
-    } else if (timeline.phase === 'hold') {
-      // Poised slow cinematic dolly & gentle breathing during the 1s title hold
-      const holdU = clamp01((t - dropEnd) / Math.max(0.001, TIMING.holdDuration));
-      const drift = easeInOutCubic(holdU);
+      this.tmpLook.lerpVectors(SHOT1_START_LOOK, SHOT1_END_LOOK, lookBlend);
+      this.tmpLook.y += arcSwing * 0.14;
+    } else if (timeline.phase === 'closedReady') {
+      // Shot 2 (Hard Cut): Poised authoritative readable angle with gentle subtle breathing
+      const st = timeline.stageTime;
+      const breathRamp = clamp01(st / 0.35);
       this.tmpPos.set(
-        INTRO_DROP_POS.x - drift * 0.12 + Math.sin(t * 1.1) * 0.05,
-        INTRO_DROP_POS.y - drift * 0.28 + Math.cos(t * 0.9) * 0.04,
-        INTRO_DROP_POS.z - drift * 0.18,
+        closedPos.x + Math.sin(st * 0.65) * 0.035 * breathRamp,
+        closedPos.y + Math.sin(st * 0.85) * 0.04 * breathRamp,
+        closedPos.z + Math.cos(st * 0.55) * 0.03 * breathRamp,
       );
-      this.tmpLook.copy(INTRO_DROP_LOOK);
-    } else if (timeline.phase === 'sweep') {
-      // Smooth sweeping arc showcasing the 5 crisp curling pages & smaller floating history texts
-      const s = timeline.sweepProgress;
-      const envelope = Math.sin(s * Math.PI);
-
-      this.computeSweepPose(s, envelope, t, this.tmpPos, this.tmpLook);
+      this.tmpLook.copy(CLOSED_SHOT2_LOOK);
+    } else if (timeline.phase === 'opening') {
+      // Opening: energetic pull-back & graceful orbit during 5-leaf sweep, then slight zoom-out
+      if (timeline.zoomOutProgress <= 0.0001) {
+        const s = clamp01(timeline.sweepProgress);
+        const envelope = Math.sin(s * Math.PI);
+        this.computeOpeningSweepPose(s, envelope, timeline.stageTime, this.tmpPos, this.tmpLook);
+      } else {
+        this.computeOpeningSweepPose(1, 0, timeline.stageTime, this.tmpSweepEndPos, this.tmpSweepEndLook);
+        const zOut = easeInOutQuart(timeline.zoomOutProgress);
+        this.tmpPos.lerpVectors(this.tmpSweepEndPos, overviewPos, zOut);
+        this.tmpLook.lerpVectors(this.tmpSweepEndLook, OVERVIEW_LOOK, zOut);
+      }
+    } else if (timeline.phase === 'closing') {
+      // Closing: smooth glide from current overview pose back to Shot 2 closed front cover
+      const c = easeInOutQuart(timeline.closeProgress);
+      this.tmpPos.lerpVectors(this.closeStartPos, closedPos, c);
+      this.tmpLook.lerpVectors(this.closeStartLook, CLOSED_SHOT2_LOOK, c);
     } else {
-      // Settle, Reveal, Dots: start from exact end-of-sweep pose & execute graceful slight zoom-out
-      this.computeSweepPose(1, 0, sweepEnd, this.tmpSweepEndPos, this.tmpSweepEndLook);
-      const zOut = easeInOutQuart(timeline.zoomOutProgress);
-
-      this.tmpPos.lerpVectors(this.tmpSweepEndPos, overviewPos, zOut);
-      this.tmpLook.lerpVectors(this.tmpSweepEndLook, OVERVIEW_LOOK, zOut);
+      this.tmpPos.copy(overviewPos);
+      this.tmpLook.copy(OVERVIEW_LOOK);
     }
 
     this.camera.position.copy(this.tmpPos);
     this.camera.lookAt(this.tmpLook);
+    this.lastLookAt.copy(this.tmpLook);
   }
 
-  private computeSweepPose(
+  private computeOpeningSweepPose(
     sweepProgress: number,
     envelope: number,
-    time: number,
+    stageTime: number,
     outPos: THREE.Vector3,
     outLook: THREE.Vector3,
   ): void {
-    // Starts cleanly from end-of-hold pose and sweeps smoothly to showcase pages & surrounding floating text
-    const startX = INTRO_DROP_POS.x - 0.12;
-    const startY = INTRO_DROP_POS.y - 0.28;
-    const startZ = INTRO_DROP_POS.z - 0.18;
-
-    const sweepEndPosX = 0.12;
-    const sweepEndPosY = 11.2;
-    const sweepEndPosZ = 7.4;
-
     const blend = easeInOutCubic(sweepProgress);
-    const baseX = THREE.MathUtils.lerp(startX, sweepEndPosX, blend);
-    const baseY = THREE.MathUtils.lerp(startY, sweepEndPosY, blend);
-    const baseZ = THREE.MathUtils.lerp(startZ, sweepEndPosZ, blend);
+    const sweepEndPos = this.getAspectAdjustedPos(SWEEP_END_POS, SWEEP_END_LOOK, this.tmpSweepEndPos);
 
-    const driftX = -0.55 * Math.sin(sweepProgress * Math.PI * 1.25) * envelope;
-    const driftY = 0.2 * envelope + Math.sin(time * 0.9) * 0.05 * envelope;
-    const driftZ = 1.45 * envelope;
+    const baseX = THREE.MathUtils.lerp(this.openingStartPos.x, sweepEndPos.x, blend);
+    const baseY = THREE.MathUtils.lerp(this.openingStartPos.y, sweepEndPos.y, blend);
+    const baseZ = THREE.MathUtils.lerp(this.openingStartPos.z, sweepEndPos.z, blend);
+
+    // Subtle graceful orbit & pull-back showcasing turning leaves and twin volumetric lamps
+    const driftX = -0.62 * Math.sin(sweepProgress * Math.PI * 1.15) * envelope;
+    const driftY = 0.45 * envelope + Math.sin(stageTime * 0.9) * 0.04 * envelope;
+    const driftZ = 1.15 * envelope;
 
     outPos.set(baseX + driftX, baseY + driftY, baseZ + driftZ);
 
-    const lookX = THREE.MathUtils.lerp(INTRO_DROP_LOOK.x, OVERVIEW_LOOK.x, blend) + driftX * 0.1;
-    const lookY = THREE.MathUtils.lerp(INTRO_DROP_LOOK.y, -0.18, blend) - 0.16 * envelope;
-    const lookZ = THREE.MathUtils.lerp(INTRO_DROP_LOOK.z, 0.22, blend);
+    const lookX = THREE.MathUtils.lerp(this.openingStartLook.x, SWEEP_END_LOOK.x, blend) + driftX * 0.08;
+    const lookY = THREE.MathUtils.lerp(this.openingStartLook.y, SWEEP_END_LOOK.y, blend) - 0.1 * envelope;
+    const lookZ = THREE.MathUtils.lerp(this.openingStartLook.z, SWEEP_END_LOOK.z, blend);
     outLook.set(lookX, lookY, lookZ);
   }
 
@@ -371,25 +445,25 @@ export class SpaceCamera {
   // Orbital Math & Helpers
   // ---------------------------------------------------------------------------
 
-  private getAspectAdjustedOverviewPos(out: THREE.Vector3): THREE.Vector3 {
-    out.copy(OVERVIEW_POS);
+  private getAspectAdjustedPos(
+    basePos: THREE.Vector3,
+    lookAt: THREE.Vector3,
+    out: THREE.Vector3,
+  ): THREE.Vector3 {
+    out.copy(basePos);
     // On narrower desktop windows (< 16:10), step slightly further back so full spread stays framed
     if (this.camera.aspect < 1.55) {
       const scale = THREE.MathUtils.clamp(1.55 / Math.max(0.75, this.camera.aspect), 1.0, 1.32);
-      const dx = OVERVIEW_POS.x - OVERVIEW_LOOK.x;
-      const dy = OVERVIEW_POS.y - OVERVIEW_LOOK.y;
-      const dz = OVERVIEW_POS.z - OVERVIEW_LOOK.z;
-      out.set(
-        OVERVIEW_LOOK.x + dx * scale,
-        OVERVIEW_LOOK.y + dy * scale,
-        OVERVIEW_LOOK.z + dz * scale,
-      );
+      const dx = basePos.x - lookAt.x;
+      const dy = basePos.y - lookAt.y;
+      const dz = basePos.z - lookAt.z;
+      out.set(lookAt.x + dx * scale, lookAt.y + dy * scale, lookAt.z + dz * scale);
     }
     return out;
   }
 
   private syncOrbitalToOverview(snapCurrent: boolean): void {
-    const overviewPos = this.getAspectAdjustedOverviewPos(this.tmpOverviewPos);
+    const overviewPos = this.getAspectAdjustedPos(OVERVIEW_POS, OVERVIEW_LOOK, this.tmpOverviewPos);
     const dx = overviewPos.x - OVERVIEW_LOOK.x;
     const dy = overviewPos.y - OVERVIEW_LOOK.y;
     const dz = overviewPos.z - OVERVIEW_LOOK.z;
@@ -535,16 +609,14 @@ export class SpaceCamera {
     const viewportHeight = Math.max(1, this.domElement.clientHeight || window.innerHeight);
 
     if (this.dragMode === 'pan') {
-      // Scale screen pixel drag to world units on the table plane
       const vFovRad = THREE.MathUtils.degToRad(this.camera.fov);
       const worldPerPixel = (2 * this.desiredDistance * Math.tan(vFovRad * 0.5)) / viewportHeight;
 
       const cosAz = Math.cos(this.desiredAzimuth);
       const sinAz = Math.sin(this.desiredAzimuth);
 
-      // Forward/right vectors projected onto XZ table plane
       const panRight = -dx * worldPerPixel;
-      const panForward = -dy * worldPerPixel / Math.max(0.45, Math.cos(this.desiredPolar));
+      const panForward = (-dy * worldPerPixel) / Math.max(0.45, Math.cos(this.desiredPolar));
 
       this.desiredTarget.x = THREE.MathUtils.clamp(
         this.desiredTarget.x + panRight * cosAz + panForward * sinAz,
@@ -598,7 +670,6 @@ export class SpaceCamera {
     if (!this.interactiveUnlocked) return;
     e.preventDefault();
 
-    // Normalize wheel delta across mouse wheels & trackpads
     let delta = e.deltaY;
     if (e.deltaMode === 1) delta *= 24;
     else if (e.deltaMode === 2) delta *= 240;

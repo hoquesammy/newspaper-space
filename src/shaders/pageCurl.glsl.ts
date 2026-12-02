@@ -1,53 +1,84 @@
 import * as THREE from 'three';
-import { PAGE_HEIGHT, PAGE_WIDTH } from '../config/theme';
+import { LIGHTING_CONFIG, PAGE_HEIGHT, PAGE_WIDTH } from '../config/theme';
 
 /**
- * Shared golden-key + cool natural-blue fill lighting parameters used by both
- * `SceneManager` and our custom GLSL page shaders so PBR surfaces (cardboard table)
- * and custom shader surfaces (turning leaves + open broadsheet) match seamlessly.
+ * Shared twin-lamp high-contrast moody lighting parameters used by both
+ * `SceneManager` and our custom GLSL page shaders so PBR surfaces (paper stacks,
+ * spine cord) and custom shader surfaces (turning leaves + sculpted open spread)
+ * respond identically to the twin saturated top point lights.
  */
 export const CINEMATIC_LIGHTING = {
-  backgroundHex: 0x13161f,
-  fogHex: 0x171a24,
-  fogDensity: 0.016,
-  // Rich warm golden-amber directional key light (upper-right / front)
-  keyColorHex: 0xffad52,
-  keyIntensity: 3.35,
-  keyPosition: new THREE.Vector3(6.8, 10.6, 5.4),
-  // Soft warm-tinted twilight sky + warm amber-sienna ground bounce
-  hemiSkyHex: 0x82a7d4,
-  hemiGroundHex: 0x5c3d20,
-  hemiIntensity: 1.32,
-  // Gentle natural-blue rim/fill directional light (opposite upper-left / back)
-  fillColorHex: 0x7aa4d9,
-  fillIntensity: 0.94,
-  fillPosition: new THREE.Vector3(-7.4, 6.2, -5.6),
-  // Lush warm honey-gold overhead spotlight pool over the floating broadsheet
-  spotColorHex: 0xffc06b,
-  spotIntensity: 29.0,
-  spotPosition: new THREE.Vector3(0.4, 9.5, 1.2),
-  // Warm amber under-spread glow + subtle natural-blue deep rim illuminating floating texts below
-  underLightHex: 0xe69848,
-  underLightIntensity: 14.5,
-  underLightPosition: new THREE.Vector3(0.0, -1.8, 0.8),
-  underFrontLightHex: 0x6ea0db,
-  underFrontLightIntensity: 7.5,
-  underFrontLightPosition: new THREE.Vector3(0.0, -1.6, 5.4),
-  toneMappingExposure: 1.18,
+  backgroundHex: LIGHTING_CONFIG.background,
+  fogHex: LIGHTING_CONFIG.fogColor,
+  fogDensity: 0.017,
+  // Low moody ambient & hemisphere fill so lighting feels theatrical & directional
+  ambientHex: LIGHTING_CONFIG.ambientColor,
+  ambientIntensity: LIGHTING_CONFIG.ambientIntensity,
+  hemiSkyHex: LIGHTING_CONFIG.hemiSkyColor,
+  hemiGroundHex: LIGHTING_CONFIG.hemiGroundColor,
+  hemiIntensity: LIGHTING_CONFIG.hemiIntensity,
+  // Lamp 1: Top-Left-Front saturated warm brown-amber point light
+  lamp1ColorHex: LIGHTING_CONFIG.brownLampColor,
+  lamp1Intensity: LIGHTING_CONFIG.brownLampIntensity,
+  lamp1Position: new THREE.Vector3(
+    LIGHTING_CONFIG.brownLampPosition.x,
+    LIGHTING_CONFIG.brownLampPosition.y,
+    LIGHTING_CONFIG.brownLampPosition.z,
+  ),
+  // Lamp 2: Top-Right-Back saturated golden-yellow point light
+  lamp2ColorHex: LIGHTING_CONFIG.yellowLampColor,
+  lamp2Intensity: LIGHTING_CONFIG.yellowLampIntensity,
+  lamp2Position: new THREE.Vector3(
+    LIGHTING_CONFIG.yellowLampPosition.x,
+    LIGHTING_CONFIG.yellowLampPosition.y,
+    LIGHTING_CONFIG.yellowLampPosition.z,
+  ),
+  // Interactive mouse lamp parallax displacement (±0.45 world units)
+  lampParallaxRange: 0.45,
+  // Richer, less bright museum-grade cinema exposure
+  toneMappingExposure: LIGHTING_CONFIG.toneMappingExposure,
 } as const;
 
-function createSharedLightingUniforms() {
-  const keyDir = CINEMATIC_LIGHTING.keyPosition.clone().normalize();
-  const fillDir = CINEMATIC_LIGHTING.fillPosition.clone().normalize();
+export interface SharedLampUniformTargets {
+  lamp1Pos?: THREE.Vector3;
+  lamp2Pos?: THREE.Vector3;
+}
+
+function createSharedLightingUniforms(targets?: SharedLampUniformTargets) {
   return {
-    uKeyLightDir: { value: keyDir },
-    uKeyLightColor: { value: new THREE.Color(CINEMATIC_LIGHTING.keyColorHex) },
-    uFillLightDir: { value: fillDir },
-    uFillLightColor: { value: new THREE.Color(CINEMATIC_LIGHTING.fillColorHex) },
+    uLamp1Pos: {
+      value: targets?.lamp1Pos ?? CINEMATIC_LIGHTING.lamp1Position.clone(),
+    },
+    uLamp1Color: { value: new THREE.Color(CINEMATIC_LIGHTING.lamp1ColorHex) },
+    uLamp2Pos: {
+      value: targets?.lamp2Pos ?? CINEMATIC_LIGHTING.lamp2Position.clone(),
+    },
+    uLamp2Color: { value: new THREE.Color(CINEMATIC_LIGHTING.lamp2ColorHex) },
     uHemiSkyColor: { value: new THREE.Color(CINEMATIC_LIGHTING.hemiSkyHex) },
-    uHemiGroundColor: { value: new THREE.Color(CINEMATIC_LIGHTING.hemiGroundHex) },
+    uHemiGroundColor: {
+      value: new THREE.Color(CINEMATIC_LIGHTING.hemiGroundHex),
+    },
   };
 }
+
+/**
+ * Shared GLSL cinematic color-grade helper applied before ACES tone mapping:
+ * - Boosts saturation (~1.28x) around perceptual luminance so brown & yellow
+ *   lamp pools render richly archival on crisp white newsprint.
+ * - Applies a velvety filmic S-curve contrast (pow 1.12 + smooth toe/shoulder)
+ *   preserving HDR highlights while deepening carbon inks.
+ */
+const CINEMATIC_GRADE_GLSL = /* glsl */ `
+vec3 applyCinematicGrade(vec3 col) {
+  float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
+  vec3 graded = max(mix(vec3(luma), col, 1.28), vec3(0.0));
+  graded = pow(graded, vec3(1.12));
+  vec3 base = clamp(graded, 0.0, 1.0);
+  vec3 over = max(graded - 1.0, vec3(0.0));
+  vec3 sCurve = base * base * (3.0 - 2.0 * base);
+  return mix(base, sCurve, 0.22) + over;
+}
+`;
 
 /**
  * Shared GLSL page deformation math used identically by both the shaded
@@ -171,6 +202,8 @@ void main() {
 `;
 
 const TURNING_PAGE_FRAGMENT_SHADER = /* glsl */ `
+const float PI = 3.14159265359;
+
 uniform sampler2D uFrontMap;
 uniform sampler2D uBackMap;
 uniform sampler2D uBumpMap;
@@ -178,11 +211,12 @@ uniform float uHasBumpMap;
 uniform float uTurnProgress;
 uniform float uVelocity;
 uniform float uOpacity;
+uniform float uSheenTime;
 
-uniform vec3 uKeyLightDir;
-uniform vec3 uKeyLightColor;
-uniform vec3 uFillLightDir;
-uniform vec3 uFillLightColor;
+uniform vec3 uLamp1Pos;
+uniform vec3 uLamp1Color;
+uniform vec3 uLamp2Pos;
+uniform vec3 uLamp2Color;
 uniform vec3 uHemiSkyColor;
 uniform vec3 uHemiGroundColor;
 
@@ -190,6 +224,8 @@ varying vec2 vUv;
 varying vec3 vWorldPos;
 varying vec3 vWorldNormal;
 varying float vArchHeight;
+
+${CINEMATIC_GRADE_GLSL}
 
 vec3 samplePaperMotionBlur(sampler2D tex, vec2 uv, float blurRadius) {
   if (blurRadius < 0.0008) {
@@ -208,7 +244,7 @@ void main() {
   vec2 sampleUv = gl_FrontFacing ? vUv : vec2(1.0 - vUv.x, vUv.y);
 
   // Motion-blur scales naturally with sweep velocity, mid-turn envelope, and distance from spine
-  float turnEnv = sin(clamp(uTurnProgress, 0.0, 1.0) * 3.14159265359);
+  float turnEnv = sin(clamp(uTurnProgress, 0.0, 1.0) * PI);
   float motionBlur = uVelocity * turnEnv * (0.20 + 0.80 * vUv.x) * 0.026;
 
   vec3 albedo = gl_FrontFacing
@@ -222,52 +258,71 @@ void main() {
     float bC = texture2D(uBumpMap, sampleUv).r;
     float bX = texture2D(uBumpMap, sampleUv + vec2(0.002, 0.0)).r;
     float bY = texture2D(uBumpMap, sampleUv + vec2(0.0, 0.002)).r;
-    vec3 bumpPerturb = vec3((bC - bX) * 0.22, 0.0, (bY - bC) * 0.22);
+    vec3 bumpPerturb = vec3((bC - bX) * 0.24, 0.0, (bY - bC) * 0.24);
     N = normalize(N + bumpPerturb);
   }
 
   vec3 V = normalize(cameraPosition - vWorldPos);
-  vec3 Lkey = normalize(uKeyLightDir);
-  vec3 Lfill = normalize(uFillLightDir);
 
-  // Warm golden key directional light with soft paper wrap
-  float NdotL = dot(N, Lkey);
-  float keyDiff = max((NdotL + 0.14) / 1.14, 0.0);
+  // --- Twin Top Point Lights with Physical Distance Falloff ---
+  vec3 toL1 = uLamp1Pos - vWorldPos;
+  float d1 = length(toL1);
+  vec3 L1 = toL1 / max(d1, 0.001);
+  float att1 = 1.0 / (1.0 + 0.016 * d1 * d1);
 
-  // Gentle fibrous matte-paper sheen on curved arch highlight
-  vec3 Hkey = normalize(Lkey + V);
-  float keySpec = pow(max(dot(N, Hkey), 0.0), 18.0) * 0.11;
+  vec3 toL2 = uLamp2Pos - vWorldPos;
+  float d2 = length(toL2);
+  vec3 L2 = toL2 / max(d2, 0.001);
+  float att2 = 1.0 / (1.0 + 0.016 * d2 * d2);
 
-  // Subtle warm backlit translucency through lifted aged newsprint
-  float backLight = pow(max(dot(-N, Lkey), 0.0), 1.5) * turnEnv * 0.24;
+  // Rich warm incandescent filament core blended into strongly saturated lamp colors
+  vec3 lamp1Tint = mix(uLamp1Color, vec3(0.98, 0.80, 0.56), 0.36);
+  vec3 lamp2Tint = mix(uLamp2Color, vec3(1.00, 0.92, 0.68), 0.34);
 
-  // Gentle natural-blue rim/fill directional light
-  float fillDiff = max(dot(N, Lfill), 0.0);
-  vec3 Hfill = normalize(Lfill + V);
-  float fillRim = pow(max(dot(N, Hfill), 0.0), 10.0) * 0.09;
+  // Curved-paper normal shading with subtle wrap
+  float diff1 = max((dot(N, L1) + 0.08) / 1.08, 0.0) * att1;
+  float diff2 = max((dot(N, L2) + 0.08) / 1.08, 0.0) * att2;
 
-  // Warm-balanced twilight hemisphere
+  // Warm backlit translucency through curved airborne newsprint
+  float back1 = pow(max(dot(-N, L1), 0.0), 1.55) * att1 * turnEnv * 0.32;
+  float back2 = pow(max(dot(-N, L2), 0.0), 1.55) * att2 * turnEnv * 0.30;
+
+  // Subtle warm matte-fiber specular sheen from both lamps
+  vec3 H1 = normalize(L1 + V);
+  vec3 H2 = normalize(L2 + V);
+  float spec1 = pow(max(dot(N, H1), 0.0), 22.0) * att1 * 0.16;
+  float spec2 = pow(max(dot(N, H2), 0.0), 26.0) * att2 * 0.15;
+
+  // Low moody warm hemisphere fill (no flat global daylight!)
   float hemiFactor = N.y * 0.5 + 0.5;
-  vec3 hemiLight = mix(uHemiGroundColor, uHemiSkyColor, hemiFactor) * 0.54;
+  vec3 hemiLight = mix(uHemiGroundColor, uHemiSkyColor, hemiFactor) * 0.30 + vec3(0.024, 0.018, 0.012);
 
-  // Warm golden overhead spotlight pool centered over the spread
-  float spotDist = length(vWorldPos.xz - vec2(0.15, 0.2));
-  float spotPool = 1.0 - smoothstep(2.4, 9.2, spotDist);
-  vec3 spotBoost = vec3(1.0, 0.78, 0.44) * (0.32 * spotPool * max(N.y, 0.18));
-
-  // Spine crease ambient occlusion near spine (vUv.x -> 0)
-  float spineAO = mix(0.68, 1.0, smoothstep(0.0, 0.10, vUv.x));
-  // Arch elevation lifts the leaf into brighter golden light
-  float archLiftLight = 1.0 + clamp(vArchHeight * 0.06, 0.0, 0.12);
+  // Spine crease ambient occlusion near hinge (vUv.x -> 0)
+  float spineAO = mix(0.60, 1.0, smoothstep(0.0, 0.10, vUv.x));
+  // Subtle dramatic perimeter falloff so outer corners dip into velvety warm shadow
+  float poolFalloff = 1.0 - 0.14 * smoothstep(3.6, 8.2, length(vWorldPos.xz));
+  // Arch elevation lifts the leaf gently closer to the twin overhead lamp pools
+  float archLiftLight = 1.0 + clamp(vArchHeight * 0.055, 0.0, 0.14);
 
   vec3 lighting =
-    uKeyLightColor * (keyDiff * 1.02 + backLight) +
-    uFillLightColor * (fillDiff * 0.34) +
-    hemiLight +
-    spotBoost;
+    lamp1Tint * ((diff1 * 1.50 + back1) * poolFalloff) +
+    lamp2Tint * ((diff2 * 1.40 + back2) * poolFalloff) +
+    hemiLight;
 
-  vec3 specContrib = uKeyLightColor * keySpec + uFillLightColor * fillRim;
-  vec3 finalColor = (albedo * lighting * archLiftLight + specContrib) * spineAO;
+  vec3 specContrib = lamp1Tint * spec1 + lamp2Tint * spec2;
+
+  // Delicate golden lamp shimmer sweeping once across the front cover right after Shot 2 cut
+  vec3 sheenContrib = vec3(0.0);
+  if (gl_FrontFacing && uSheenTime > 0.0 && uSheenTime < 1.0) {
+    float diag = sampleUv.x * 0.68 + (1.0 - sampleUv.y) * 0.52;
+    float sweepPos = mix(-0.22, 1.38, uSheenTime);
+    float band = exp(-pow((diag - sweepPos) / 0.11, 2.0));
+    float env = sin(uSheenTime * PI);
+    sheenContrib = vec3(1.0, 0.78, 0.34) * (band * env * 0.19);
+  }
+
+  vec3 litColor = (albedo * lighting * archLiftLight + specContrib + sheenContrib) * spineAO;
+  vec3 finalColor = applyCinematicGrade(litColor);
 
   gl_FragColor = vec4(finalColor, uOpacity);
 
@@ -308,6 +363,8 @@ export interface TurningPageMaterialOptions {
   restArchScale?: number;
   pageWidth?: number;
   pageHeight?: number;
+  transparent?: boolean;
+  sharedLamps?: SharedLampUniformTargets;
 }
 
 export interface TurningPageUniforms {
@@ -326,18 +383,19 @@ export interface TurningPageUniforms {
   uPageWidth: THREE.IUniform<number>;
   uPageHeight: THREE.IUniform<number>;
   uOpacity: THREE.IUniform<number>;
-  uKeyLightDir: THREE.IUniform<THREE.Vector3>;
-  uKeyLightColor: THREE.IUniform<THREE.Color>;
-  uFillLightDir: THREE.IUniform<THREE.Vector3>;
-  uFillLightColor: THREE.IUniform<THREE.Color>;
+  uSheenTime: THREE.IUniform<number>;
+  uLamp1Pos: THREE.IUniform<THREE.Vector3>;
+  uLamp1Color: THREE.IUniform<THREE.Color>;
+  uLamp2Pos: THREE.IUniform<THREE.Vector3>;
+  uLamp2Color: THREE.IUniform<THREE.Color>;
   uHemiSkyColor: THREE.IUniform<THREE.Color>;
   uHemiGroundColor: THREE.IUniform<THREE.Color>;
 }
 
 /**
  * Creates a double-sided GLSL ShaderMaterial with realistic 3D parabolic/cylindrical
- * page bending, diagonal corner-lead twist, aerodynamic flutter, golden+blue shading,
- * and velocity-coupled 5-tap motion blur.
+ * page bending, diagonal corner-lead twist, aerodynamic flutter, twin-lamp brown &
+ * yellow shading, cinematic saturation/contrast grading, and velocity-coupled 5-tap motion blur.
  */
 export function createTurningPageMaterial(
   options: TurningPageMaterialOptions,
@@ -357,7 +415,8 @@ export function createTurningPageMaterial(
     uPageWidth: { value: options.pageWidth ?? PAGE_WIDTH },
     uPageHeight: { value: options.pageHeight ?? PAGE_HEIGHT },
     uOpacity: { value: 1.0 },
-    ...createSharedLightingUniforms(),
+    uSheenTime: { value: -1.0 },
+    ...createSharedLightingUniforms(options.sharedLamps),
   };
 
   return new THREE.ShaderMaterial({
@@ -365,14 +424,15 @@ export function createTurningPageMaterial(
     vertexShader: TURNING_PAGE_VERTEX_SHADER,
     fragmentShader: TURNING_PAGE_FRAGMENT_SHADER,
     side: THREE.DoubleSide,
-    transparent: false,
+    transparent: options.transparent ?? false,
+    depthWrite: true,
   });
 }
 
 /**
  * Creates a matching custom depth material for `mesh.customDepthMaterial` that
  * shares the exact vertex curl uniform objects from `sourceMaterial` so turning
- * pages cast accurate curved moving shadows onto the spread and cardboard table.
+ * pages cast accurate curved moving shadows from the twin top point lights.
  */
 export function createTurningPageDepthMaterial(
   sourceMaterial: THREE.ShaderMaterial,
@@ -397,7 +457,7 @@ export function createTurningPageDepthMaterial(
 }
 
 // ============================================================================
-// Final Spread Reveal & Overview-Veil Material
+// Final Spread Reveal, Target-Directed Per-Section Clarity & Twin-Lamp Material
 // ============================================================================
 
 const SPREAD_PAGE_VERTEX_SHADER = /* glsl */ `
@@ -427,23 +487,32 @@ uniform float uMastheadReveal;
 uniform float uMastheadCutV;
 uniform float uSectionReveals[3];
 uniform vec4 uSectionRects[3];
-uniform float uReadability;
+
+// Target-directed per-section clarity & focus-crystallize wave uniforms
+uniform float uSectionClarity[3];
+uniform float uSectionFocusWave[3];
+uniform float uActiveSectionIdx; // -1.0 if none active on this page, else 0.0 | 1.0 | 2.0
+uniform float uSheenTime;        // 0..1 triggers subtle golden light sheen sweep
+
 uniform vec4 uActiveRect;
 uniform float uHasAnyActiveSection;
-uniform float uPageSide; // -1.0 = left page, +1.0 = right page
-uniform vec3 uSweepShadow; // x = shadow world X center, y = opacity 0..1, z = width
+uniform float uPageSide;     // -1.0 = left page, +1.0 = right page
+uniform vec3 uSweepShadow;   // x = shadow world X center, y = opacity 0..1, z = width
 uniform float uTime;
 
-uniform vec3 uKeyLightDir;
-uniform vec3 uKeyLightColor;
-uniform vec3 uFillLightDir;
-uniform vec3 uFillLightColor;
+// Twin top point lights synced live from SceneManager
+uniform vec3 uLamp1Pos;
+uniform vec3 uLamp1Color;
+uniform vec3 uLamp2Pos;
+uniform vec3 uLamp2Color;
 uniform vec3 uHemiSkyColor;
 uniform vec3 uHemiGroundColor;
 
 varying vec2 vUv;
 varying vec3 vWorldPos;
 varying vec3 vWorldNormal;
+
+${CINEMATIC_GRADE_GLSL}
 
 float hash21(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
@@ -485,6 +554,20 @@ vec2 evalInkWave(float r, float flowCoord, float grain) {
   return vec2(reveal, edgeBloom);
 }
 
+// Signed distance to a hairline L-shaped corner bracket in aspect-normalized UV space
+float sdCornerBracket(vec2 p, vec2 corner, vec2 dir, vec2 armLen) {
+  vec2 rel = (p - corner) * dir; // positive along both arm directions
+  // Horizontal arm: x in [0, armLen.x], y = 0
+  vec2 qH = vec2(rel.x - clamp(rel.x, 0.0, armLen.x), rel.y);
+  // Vertical arm: x = 0, y in [0, armLen.y]
+  vec2 qV = vec2(rel.x, rel.y - clamp(rel.y, 0.0, armLen.y));
+  // Normalize vertical UV distance to match page aspect (4.4 / 7.2 = 0.611)
+  vec2 aspect = vec2(1.0, 1.636);
+  float dH = length(qH * aspect);
+  float dV = length(qV * aspect);
+  return min(dH, dV);
+}
+
 void main() {
   // Convert WebGL UV (vUv.y = 1 at top) into document UV (docUv.y = 0 at top, 1 at bottom)
   // matching NormalizedRect { u, v, w, h } and uMastheadCutV exactly.
@@ -494,23 +577,44 @@ void main() {
   vec3 sharpPrint = texture2D(uPrintMap, vUv).rgb;
   float bodyMask = texture2D(uBodyMaskMap, vUv).r;
 
-  // --- 1. Magic Sequential Ink Reveal ---
+  // --- 1. Magic Sequential Ink Reveal & Per-Section Lookup ---
   float grain = paperGrainFbm(docUv * 24.0 + vec2(uPageSide * 3.7, 1.2));
   vec2 revealState = vec2(0.0, 0.0);
 
-  // Masthead / top banner band
+  int matchedSecIdx = -1;
+  vec2 matchedLocalUv = vec2(0.5);
+  float matchedClarity = 0.0;
+  float matchedWave = 0.0;
+
+  // Determine which section owns this fragment (independent of masthead cut so full-page
+  // sweep bases can pass a [0,0,1,1] clear rect cleanly).
+  float pad = 0.012;
+  for (int i = 0; i < 3; i++) {
+    vec4 rect = uSectionRects[i];
+    if (rect.z <= 0.0001 || rect.w <= 0.0001) continue;
+    if (
+      docUv.x >= rect.x - pad &&
+      docUv.x <= rect.x + rect.z + pad &&
+      docUv.y >= rect.y - pad &&
+      docUv.y <= rect.y + rect.w + pad
+    ) {
+      matchedSecIdx = i;
+      matchedLocalUv = clamp((docUv - rect.xy) / rect.zw, 0.0, 1.0);
+      matchedClarity = uSectionClarity[i];
+      matchedWave = uSectionFocusWave[i];
+    }
+  }
+
+  // Masthead / top banner band reveal
   if (docUv.y < uMastheadCutV) {
     float mhV = docUv.y / max(uMastheadCutV, 0.001);
     float mhFlow = docUv.x * 0.72 + mhV * 0.28;
     revealState = evalInkWave(uMastheadReveal, mhFlow, grain);
   } else {
-    bool matchedSection = false;
+    bool matchedReveal = false;
     for (int i = 0; i < 3; i++) {
       vec4 rect = uSectionRects[i];
       if (rect.z <= 0.0001 || rect.w <= 0.0001) continue;
-
-      // Slight padding (0.012) so section rules & hairline borders reveal cleanly with their block
-      float pad = 0.012;
       if (
         docUv.x >= rect.x - pad &&
         docUv.x <= rect.x + rect.z + pad &&
@@ -523,12 +627,11 @@ void main() {
         if (secState.x >= revealState.x) {
           revealState = secState;
         }
-        matchedSection = true;
+        matchedReveal = true;
       }
     }
 
-    // Outer margins / page rules / footer folio reveal smoothly alongside masthead & sections
-    if (!matchedSection) {
+    if (!matchedReveal) {
       float anyReveal = max(
         uMastheadReveal,
         max(uSectionReveals[0], max(uSectionReveals[1], uSectionReveals[2]))
@@ -541,98 +644,188 @@ void main() {
   float revealMask = revealState.x;
   float frontierBloom = revealState.y;
 
-  // --- 2. Intentional Overview Subtlety ("zoom in to read/present") ---
-  // At uReadability = 0.0 (overview), body text (bodyMask > 0.35) softens & blends ~68%
-  // back toward the aged paper tone while headlines, masthead, rules & halftones stay razor-sharp.
-  float overviewFactor = 1.0 - smoothstep(0.0, 1.0, uReadability);
-  float bodyWeight = smoothstep(0.28, 0.52, bodyMask);
-  float veilAmount = overviewFactor * bodyWeight;
+  // --- 2. Target-Directed Per-Section Clarity & 9-Tap Frosted Gaussian Blur ---
+  // Unselected sections (including adjacent articles right beside the active section!)
+  // keep body text (bodyMask > 0.25) genuinely frosted with a 9-tap Gaussian blur blended
+  // ~52% toward white newsprint. Headlines & illustrations remain crisp layout anchors.
+  float effectiveClarity = 0.0;
+  float focusWaveGleam = 0.0;
 
-  vec3 printColor = sharpPrint;
-  if (veilAmount > 0.005) {
-    // Subtle 5-tap micro-softening on dense body paragraphs from far away
-    vec2 blurOff = vec2(0.0020, 0.0015) * veilAmount;
-    vec3 softPrint =
-      sharpPrint * 0.28 +
-      texture2D(uPrintMap, vUv + vec2(blurOff.x, 0.0)).rgb * 0.18 +
-      texture2D(uPrintMap, vUv - vec2(blurOff.x, 0.0)).rgb * 0.18 +
-      texture2D(uPrintMap, vUv + vec2(0.0, blurOff.y)).rgb * 0.18 +
-      texture2D(uPrintMap, vUv - vec2(0.0, blurOff.y)).rgb * 0.18;
+  if (matchedSecIdx >= 0) {
+    float c = clamp(matchedClarity, 0.0, 1.0);
+    float w = clamp(matchedWave, 0.0, 1.0);
 
-    // Blend ~68% toward aged paper tone for authentic atmospheric overview readability veil
-    printColor = mix(sharpPrint, mix(softPrint, basePaper, 0.68), veilAmount);
+    // Silky top-to-bottom focus-crystallize wave as section activates
+    float waveFront = w * 1.24 - 0.12;
+    float waveCoord = matchedLocalUv.y + (grain - 0.5) * 0.07;
+    float waveClear = smoothstep(waveCoord - 0.10, waveCoord + 0.08, waveFront);
+    float waveMask = mix(waveClear, 1.0, smoothstep(0.92, 1.0, w));
+    effectiveClarity = c * waveMask;
+
+    // Subtle warm amber gleam riding the focus-crystallize frontier
+    float edgeBand = smoothstep(0.04, 0.48, waveClear) * smoothstep(0.96, 0.52, waveClear);
+    focusWaveGleam = edgeBand * sin(w * PI) * smoothstep(0.02, 0.25, c);
   }
 
-  // Combine blank aged newsprint with revealed print + warm ink-soak bloom along reveal edge
+  float bodyWeight = smoothstep(0.22, 0.42, bodyMask);
+  float blurAmount = (1.0 - effectiveClarity) * bodyWeight;
+
+  vec3 printColor = sharpPrint;
+  if (blurAmount > 0.005) {
+    // True 9-tap 2D Gaussian-style frosted blur (aspect-compensated ~0.0055 UV radius)
+    vec2 r = vec2(0.0058, 0.0036) * (0.42 + 0.58 * blurAmount);
+    vec2 rD = r * 0.72;
+    vec3 frosted =
+      sharpPrint * 0.20 +
+      texture2D(uPrintMap, clamp(vUv + vec2( r.x,  0.0), 0.001, 0.999)).rgb * 0.12 +
+      texture2D(uPrintMap, clamp(vUv + vec2(-r.x,  0.0), 0.001, 0.999)).rgb * 0.12 +
+      texture2D(uPrintMap, clamp(vUv + vec2( 0.0,  r.y), 0.001, 0.999)).rgb * 0.12 +
+      texture2D(uPrintMap, clamp(vUv + vec2( 0.0, -r.y), 0.001, 0.999)).rgb * 0.12 +
+      texture2D(uPrintMap, clamp(vUv + vec2( rD.x,  rD.y), 0.001, 0.999)).rgb * 0.08 +
+      texture2D(uPrintMap, clamp(vUv + vec2(-rD.x,  rD.y), 0.001, 0.999)).rgb * 0.08 +
+      texture2D(uPrintMap, clamp(vUv + vec2( rD.x, -rD.y), 0.001, 0.999)).rgb * 0.08 +
+      texture2D(uPrintMap, clamp(vUv + vec2(-rD.x, -rD.y), 0.001, 0.999)).rgb * 0.08;
+
+    // Blend ~52% toward white paper base so unselected body text is cleanly frosted
+    printColor = mix(sharpPrint, mix(frosted, basePaper, 0.52), blurAmount);
+  }
+
+  // Combine blank newsprint with revealed print + warm ink-soak bloom along reveal edge
   vec3 inkBloomTint = basePaper * vec3(0.76, 0.68, 0.56);
   vec3 albedo = mix(basePaper, printColor, revealMask);
   albedo = mix(albedo, inkBloomTint, frontierBloom * 0.28);
 
-  // --- 3. Subtle Focus Spotlight Vignette when a section is active ---
+  // --- 3. Theatrical Focus Pool & Warm-Gold Hairline Corner-Bracket Frame ---
   float focusDim = 1.0;
+  float inActiveRegion = 0.0;
+  float cornerBracketGlow = 0.0;
+
   if (uHasAnyActiveSection > 0.5) {
     if (uActiveRect.z > 0.0001 && uActiveRect.w > 0.0001) {
-      float pad = 0.015;
+      float fPad = 0.013;
       float insideX =
-        smoothstep(uActiveRect.x - pad - 0.025, uActiveRect.x - pad, docUv.x) *
-        (1.0 - smoothstep(uActiveRect.x + uActiveRect.z + pad, uActiveRect.x + uActiveRect.z + pad + 0.025, docUv.x));
+        smoothstep(uActiveRect.x - fPad - 0.022, uActiveRect.x - fPad, docUv.x) *
+        (1.0 - smoothstep(uActiveRect.x + uActiveRect.z + fPad, uActiveRect.x + uActiveRect.z + fPad + 0.022, docUv.x));
       float insideY =
-        smoothstep(uActiveRect.y - pad - 0.025, uActiveRect.y - pad, docUv.y) *
-        (1.0 - smoothstep(uActiveRect.y + uActiveRect.w + pad, uActiveRect.y + uActiveRect.w + pad + 0.025, docUv.y));
-      float inActive = insideX * insideY;
-      focusDim = mix(0.87, 1.0, inActive);
+        smoothstep(uActiveRect.y - fPad - 0.018, uActiveRect.y - fPad, docUv.y) *
+        (1.0 - smoothstep(uActiveRect.y + uActiveRect.w + fPad, uActiveRect.y + uActiveRect.w + fPad + 0.018, docUv.y));
+      inActiveRegion = insideX * insideY;
+      // Unselected articles dim softly to 0.58; ONLY active section shines at 1.05
+      focusDim = mix(0.58, 1.05, inActiveRegion);
+
+      // Animated warm-gold hairline corner brackets framing uActiveRect
+      vec2 rMin = uActiveRect.xy - vec2(0.009, 0.006);
+      vec2 rMax = uActiveRect.xy + uActiveRect.zw + vec2(0.009, 0.006);
+      vec2 armLen = vec2(min(0.042, uActiveRect.z * 0.18), min(0.026, uActiveRect.w * 0.18));
+
+      float dTL = sdCornerBracket(docUv, vec2(rMin.x, rMin.y), vec2( 1.0,  1.0), armLen);
+      float dTR = sdCornerBracket(docUv, vec2(rMax.x, rMin.y), vec2(-1.0,  1.0), armLen);
+      float dBL = sdCornerBracket(docUv, vec2(rMin.x, rMax.y), vec2( 1.0, -1.0), armLen);
+      float dBR = sdCornerBracket(docUv, vec2(rMax.x, rMax.y), vec2(-1.0, -1.0), armLen);
+      float dCorner = min(min(dTL, dTR), min(dBL, dBR));
+
+      float crispLine = 1.0 - smoothstep(0.0014, 0.0030, dCorner);
+      float softHalo  = 1.0 - smoothstep(0.0020, 0.0110, dCorner);
+      float pulse = 0.80 + 0.20 * sin(uTime * 2.5);
+      // Scale bracket intensity by the active section's clarity so it fades in/out gracefully
+      float activeClarityScale = 1.0;
+      if (uActiveSectionIdx > -0.5) {
+        if (uActiveSectionIdx < 0.5) activeClarityScale = uSectionClarity[0];
+        else if (uActiveSectionIdx < 1.5) activeClarityScale = uSectionClarity[1];
+        else activeClarityScale = uSectionClarity[2];
+      }
+      cornerBracketGlow = (crispLine * 0.92 + softHalo * 0.28) * pulse * smoothstep(0.05, 0.65, activeClarityScale);
     } else {
-      // Focused section lives on the opposite page
-      focusDim = 0.87;
+      // Active section lives on the opposite page — softly dim this entire page
+      focusDim = 0.58;
     }
   }
 
-  // --- 4. Physical Broadsheet Lighting, Spine Crease AO & Overhead Sweep Shadow ---
+  // --- 4. Physical Twin Top Point Lights, Spine Crease AO & Sweep Shadow ---
   vec3 N = normalize(vWorldNormal);
   if (uHasBumpMap > 0.5) {
     float bC = texture2D(uBumpMap, vUv).r;
     float bX = texture2D(uBumpMap, vUv + vec2(0.0018, 0.0)).r;
     float bY = texture2D(uBumpMap, vUv + vec2(0.0, 0.0018)).r;
-    N = normalize(N + vec3((bC - bX) * 0.20, 0.0, (bY - bC) * 0.20));
+    N = normalize(N + vec3((bC - bX) * 0.22, 0.0, (bY - bC) * 0.22));
   }
 
   vec3 V = normalize(cameraPosition - vWorldPos);
-  vec3 Lkey = normalize(uKeyLightDir);
-  vec3 Lfill = normalize(uFillLightDir);
 
-  float keyDiff = max((dot(N, Lkey) + 0.12) / 1.12, 0.0);
-  vec3 Hkey = normalize(Lkey + V);
-  float keySpec = pow(max(dot(N, Hkey), 0.0), 22.0) * 0.075;
+  vec3 toL1 = uLamp1Pos - vWorldPos;
+  float d1 = length(toL1);
+  vec3 L1 = toL1 / max(d1, 0.001);
+  float att1 = 1.0 / (1.0 + 0.016 * d1 * d1);
 
-  float fillDiff = max(dot(N, Lfill), 0.0);
+  vec3 toL2 = uLamp2Pos - vWorldPos;
+  float d2 = length(toL2);
+  vec3 L2 = toL2 / max(d2, 0.001);
+  float att2 = 1.0 / (1.0 + 0.016 * d2 * d2);
+
+  vec3 lamp1Tint = mix(uLamp1Color, vec3(0.98, 0.80, 0.56), 0.36);
+  vec3 lamp2Tint = mix(uLamp2Color, vec3(1.00, 0.92, 0.68), 0.34);
+
+  float diff1 = max((dot(N, L1) + 0.08) / 1.08, 0.0) * att1;
+  float diff2 = max((dot(N, L2) + 0.08) / 1.08, 0.0) * att2;
+
+  vec3 H1 = normalize(L1 + V);
+  vec3 H2 = normalize(L2 + V);
+  float spec1 = pow(max(dot(N, H1), 0.0), 24.0) * att1 * 0.14;
+  float spec2 = pow(max(dot(N, H2), 0.0), 28.0) * att2 * 0.13;
+
+  // Low moody warm hemisphere fill
   float hemiFactor = N.y * 0.5 + 0.5;
-  vec3 hemiLight = mix(uHemiGroundColor, uHemiSkyColor, hemiFactor) * 0.56;
+  vec3 hemiLight = mix(uHemiGroundColor, uHemiSkyColor, hemiFactor) * 0.30 + vec3(0.024, 0.018, 0.012);
 
-  // Warm golden overhead spotlight pool
-  float spotDist = length(vWorldPos.xz - vec2(0.15, 0.2));
-  float spotPool = 1.0 - smoothstep(2.4, 9.4, spotDist);
-  vec3 spotBoost = vec3(1.0, 0.78, 0.44) * (0.32 * spotPool);
+  // Subtle theatrical pool falloff so outer corners settle into rich moody archival shadows
+  float poolFalloff = 1.0 - 0.15 * smoothstep(3.6, 8.2, length(vWorldPos.xz));
 
   // Physical center spine valley AO (right edge of left page, left edge of right page)
   float spineDist = uPageSide < 0.0 ? (1.0 - vUv.x) : vUv.x;
-  float spineAO = mix(0.62, 1.0, smoothstep(0.0, 0.088, spineDist));
-  float creaseHairline = mix(0.76, 1.0, smoothstep(0.0, 0.011, spineDist));
+  float spineAO = mix(0.54, 1.0, smoothstep(0.0, 0.092, spineDist));
+  float creaseHairline = mix(0.68, 1.0, smoothstep(0.0, 0.012, spineDist));
 
   // Soft curved shadow cast onto the open spread by passing turning leaves
   float sweepShadowMask = 1.0;
   if (uSweepShadow.y > 0.005) {
     float dx = abs(vWorldPos.x - uSweepShadow.x);
     float band = 1.0 - smoothstep(0.15, max(uSweepShadow.z, 0.5), dx);
-    sweepShadowMask = 1.0 - band * uSweepShadow.y * 0.42;
+    sweepShadowMask = 1.0 - band * uSweepShadow.y * 0.48;
   }
 
   vec3 lighting =
-    uKeyLightColor * (keyDiff * 1.02 * sweepShadowMask) +
-    uFillLightColor * (fillDiff * 0.34) +
-    hemiLight +
-    spotBoost * sweepShadowMask;
+    lamp1Tint * (diff1 * 1.48 * poolFalloff * sweepShadowMask) +
+    lamp2Tint * (diff2 * 1.38 * poolFalloff * sweepShadowMask) +
+    hemiLight;
 
-  vec3 finalColor = (albedo * lighting + uKeyLightColor * keySpec * sweepShadowMask) * spineAO * creaseHairline * focusDim;
+  vec3 specContrib = (lamp1Tint * spec1 + lamp2Tint * spec2) * sweepShadowMask;
+
+  // Delicate warm golden specular light sheen sweeping across headlines/illustrations
+  // when settled or when a section is focused
+  vec3 sheenContrib = vec3(0.0);
+  if (uSheenTime > 0.0 && uSheenTime < 1.0) {
+    float diag = docUv.x * 0.72 + docUv.y * 0.48;
+    float sweepPos = mix(-0.22, 1.42, uSheenTime);
+    float band = exp(-pow((diag - sweepPos) / 0.095, 2.0));
+    float env = sin(uSheenTime * PI);
+    float anchorWeight = mix(1.0, 0.35, bodyWeight);
+    float regionMask = (uHasAnyActiveSection > 0.5 && uActiveRect.z > 0.0001) ? inActiveRegion : 1.0;
+    sheenContrib = vec3(1.0, 0.80, 0.38) * (band * env * anchorWeight * regionMask * 0.21);
+  }
+
+  // Subtle warm amber gleam riding the focus-crystallize wave edge
+  vec3 waveGleamContrib = vec3(1.0, 0.72, 0.28) * (focusWaveGleam * 0.16);
+
+  vec3 litColor =
+    (albedo * lighting + specContrib + sheenContrib + waveGleamContrib) *
+    spineAO *
+    creaseHairline *
+    focusDim;
+
+  // Add subtle warm-gold corner-bracket frame glow over the active section
+  litColor += vec3(1.0, 0.74, 0.28) * (cornerBracketGlow * 0.42);
+
+  vec3 finalColor = applyCinematicGrade(litColor);
 
   gl_FragColor = vec4(finalColor, 1.0);
 
@@ -649,6 +842,7 @@ export interface SpreadPageMaterialOptions {
   pageSide: 'left' | 'right';
   mastheadCutV: number;
   sectionRects: THREE.Vector4[];
+  sharedLamps?: SharedLampUniformTargets;
 }
 
 export interface SpreadPageUniforms {
@@ -662,24 +856,29 @@ export interface SpreadPageUniforms {
   uMastheadCutV: THREE.IUniform<number>;
   uSectionReveals: THREE.IUniform<number[]>;
   uSectionRects: THREE.IUniform<THREE.Vector4[]>;
-  uReadability: THREE.IUniform<number>;
+  uSectionClarity: THREE.IUniform<number[]>;
+  uSectionFocusWave: THREE.IUniform<number[]>;
+  uActiveSectionIdx: THREE.IUniform<number>;
+  uSheenTime: THREE.IUniform<number>;
   uActiveRect: THREE.IUniform<THREE.Vector4>;
   uHasAnyActiveSection: THREE.IUniform<number>;
   uPageSide: THREE.IUniform<number>;
   uSweepShadow: THREE.IUniform<THREE.Vector3>;
   uTime: THREE.IUniform<number>;
-  uKeyLightDir: THREE.IUniform<THREE.Vector3>;
-  uKeyLightColor: THREE.IUniform<THREE.Color>;
-  uFillLightDir: THREE.IUniform<THREE.Vector3>;
-  uFillLightColor: THREE.IUniform<THREE.Color>;
+  uLamp1Pos: THREE.IUniform<THREE.Vector3>;
+  uLamp1Color: THREE.IUniform<THREE.Color>;
+  uLamp2Pos: THREE.IUniform<THREE.Vector3>;
+  uLamp2Color: THREE.IUniform<THREE.Color>;
   uHemiSkyColor: THREE.IUniform<THREE.Color>;
   uHemiGroundColor: THREE.IUniform<THREE.Color>;
 }
 
 /**
  * Creates the GLSL ShaderMaterial for the resting open broadsheet spread
- * featuring sequential organic ink-soak reveal, intentional overview body-text
- * readability veil, and subtle active-section focus vignette.
+ * featuring sequential organic ink-soak reveal, target-directed per-section
+ * 9-tap frosted blur & focus-crystallize reveal wave, warm-gold hairline corner
+ * brackets, golden specular sheen, twin-lamp brown & yellow lighting, and
+ * high-contrast cinema color grading.
  */
 export function createSpreadPageMaterial(
   options: SpreadPageMaterialOptions,
@@ -700,13 +899,16 @@ export function createSpreadPageMaterial(
     uMastheadCutV: { value: options.mastheadCutV },
     uSectionReveals: { value: [0.0, 0.0, 0.0] },
     uSectionRects: { value: paddedRects },
-    uReadability: { value: 0.0 },
+    uSectionClarity: { value: [0.0, 0.0, 0.0] },
+    uSectionFocusWave: { value: [0.0, 0.0, 0.0] },
+    uActiveSectionIdx: { value: -1.0 },
+    uSheenTime: { value: -1.0 },
     uActiveRect: { value: new THREE.Vector4(0, 0, 0, 0) },
     uHasAnyActiveSection: { value: 0.0 },
     uPageSide: { value: options.pageSide === 'left' ? -1.0 : 1.0 },
     uSweepShadow: { value: new THREE.Vector3(0, 0, 2.2) },
     uTime: { value: 0.0 },
-    ...createSharedLightingUniforms(),
+    ...createSharedLightingUniforms(options.sharedLamps),
   };
 
   return new THREE.ShaderMaterial({

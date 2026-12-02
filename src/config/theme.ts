@@ -10,41 +10,48 @@ export const PAGE_HEIGHT = 7.2;
 export const SPREAD_WIDTH = 8.8;
 export const PAPER_REST_Y = 0.018;
 
+/**
+ * High-contrast, moody ambient lighting palette driven by twin top directional
+ * point lights (saturated brown-amber + golden-yellow) casting dramatic warmth
+ * across crisp white newsprint stock.
+ */
 export const LIGHTING_CONFIG = {
-  background: 0x13161f,
-  fogColor: 0x181a24,
+  background: 0x07060a,
+  fogColor: 0x0a080c,
   fogNear: 14,
   fogFar: 38,
-  ambientColor: 0xe6d2b5,
-  ambientIntensity: 0.46,
-  hemiSkyColor: 0xa9bce0,
-  hemiGroundColor: 0x7c5532,
-  hemiIntensity: 0.62,
-  keyLightColor: 0xffb357,
-  keyLightIntensity: 2.85,
-  keyLightPosition: { x: -5.5, y: 8.8, z: 4.5 },
-  fillLightColor: 0x86a8d6,
-  fillLightIntensity: 0.85,
-  fillLightPosition: { x: 6.8, y: 6.2, z: -4.2 },
-  rimLightColor: 0xffa642,
-  rimLightIntensity: 0.85,
-  rimLightPosition: { x: 0.5, y: 4.0, z: -7.5 },
-  toneMappingExposure: 1.16,
+  ambientColor: 0x261d17,
+  ambientIntensity: 0.14,
+  hemiSkyColor: 0x3b2c20,
+  hemiGroundColor: 0x160f0a,
+  hemiIntensity: 0.2,
+  brownLampColor: 0xd96e1c,
+  brownLampIntensity: 115,
+  brownLampPosition: { x: -5.4, y: 7.8, z: 3.6 },
+  yellowLampColor: 0xf5b824,
+  yellowLampIntensity: 105,
+  yellowLampPosition: { x: 5.6, y: 7.4, z: -2.4 },
+  toneMappingExposure: 0.96,
 } as const;
 
+/**
+ * Crisp white archival newsprint stock + deep carbon ink.
+ * The warm brown/yellow antique patina is physically imparted by the
+ * saturated twin top point lights rather than painted brown onto the paper.
+ */
 export const PAPER_COLORS = {
-  base: '#f2ead8',
-  warmTint: '#e8dcc2',
-  agedEdge: '#d7c6a3',
-  gutterShadow: '#bfb091',
-  inkPrimary: '#1a1815',
-  inkSecondary: '#3b352c',
-  inkMuted: '#635a4b',
-  accentGold: '#b8862b',
-  accentBlue: '#2c4f73',
-  ruleLine: '#2b2620',
-  halftoneDark: '#24201b',
-  halftoneLight: '#dfd3ba',
+  base: '#f7f6f1',
+  warmTint: '#f1efe8',
+  agedEdge: '#e6e3da',
+  gutterShadow: '#c7c3b8',
+  inkPrimary: '#111110',
+  inkSecondary: '#22211e',
+  inkMuted: '#4a4741',
+  accentGold: '#a66a1e',
+  accentBlue: '#263a52',
+  ruleLine: '#1a1917',
+  halftoneDark: '#161513',
+  halftoneLight: '#eeede7',
 } as const;
 
 export const CARDBOARD_COLORS = {
@@ -58,7 +65,7 @@ export const CARDBOARD_COLORS = {
 
 /**
  * Maps normalized page UV coordinates (u ∈ [0,1], v ∈ [0,1]) to 3D world coordinates
- * on the open newspaper spread resting on the table.
+ * on the open newspaper spread.
  * - Left page: u ∈ [0,1] -> x ∈ [-PAGE_WIDTH, 0]
  * - Right page: u ∈ [0,1] -> x ∈ [0, PAGE_WIDTH]
  * - Both pages: v ∈ [0,1] -> z ∈ [-PAGE_HEIGHT/2, +PAGE_HEIGHT/2]
