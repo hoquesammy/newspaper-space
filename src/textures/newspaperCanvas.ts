@@ -3845,83 +3845,103 @@ function drawFrontCover(
   const deck = drawWrappedText(ctx, edition.frontCoverDeck, mx + 24, y, mw - 48, 44, 2, 'center');
   y = deck.endY + 22;
 
-  // --- FRONT-PAGE LAYOUT: HUGE VERTICAL MADAME X PORTRAIT LEFT + BOTTOM-RIGHT DESCRIPTION ---
+  // --- FRONT-PAGE LAYOUT: FULL-WIDTH SCALED MADAME X PORTRAIT + INSET BOTTOM-RIGHT PLAQUE ---
   const bottomLimit = PRINT_H - 134;
   const lowerH = bottomLimit - y;
-  const splitGap = 36;
-  const photoW = Math.round(mw * 0.615);
-  const indexX = mx + photoW + splitGap;
-  const indexW = mw - photoW - splitGap;
 
-  // LEFT 61.5%: MASSIVE FULL-HEIGHT VERTICAL PORTRAIT (MADAME X)
+  // Full-width commanding vertical portrait fills 100% of the broadsheet frame (zero empty right space)
   const coverImg = edition.frontCoverImageUrl
     ? loadedImages.get(edition.frontCoverImageUrl)
     : undefined;
   if (coverImg && coverImg.naturalWidth > 0 && coverImg.naturalHeight > 0) {
-    drawArchivalPhotoPlate(ctx, coverImg, mx, y, photoW, lowerH, 6.5, 10, 0.32, 'cover');
+    drawArchivalPhotoPlate(ctx, coverImg, mx, y, mw, lowerH, 7, 12, 0.045, 'cover');
   } else {
-    drawIllustration(ctx, 'art-nouveau-mucha', mx, y, photoW, lowerH, 7, 5, 11);
+    drawIllustration(ctx, 'art-nouveau-mucha', mx, y, mw, lowerH, 7, 5, 11);
   }
 
-  // BOTTOM-RIGHT BOX: FRAMED MADAME X ARTWORK DESCRIPTION (clean empty parchment above)
+  // BOTTOM-RIGHT INSET ARCHIVAL DESCRIPTION PLAQUE (anchored cleanly over the dark studio backdrop)
   ctx.save();
   const hasCoverDesc = Boolean(edition.frontCoverCaptionTitle || edition.frontCoverCaptionNote);
   if (hasCoverDesc) {
-    const descBoxH = 580;
-    const dBoxY = bottomLimit - descBoxH;
-    ctx.fillStyle = 'rgba(17, 17, 16, 0.045)';
-    ctx.fillRect(indexX, dBoxY, indexW, descBoxH);
+    const insetPad = 34;
+    const descBoxW = 780;
+    const dPadX = 30;
+    const dInnerW = descBoxW - dPadX * 2;
+
+    // Pre-measure exact plaque height so framing is razor-tight and never overlaps her portrait
+    ctx.font = `900 35px ${FONT_HEADLINE}`;
+    const titleLines = edition.frontCoverCaptionTitle
+      ? wrapText(ctx, edition.frontCoverCaptionTitle, dInnerW)
+      : [];
+    const titleLineH = 44;
+
+    ctx.font = `italic 400 29px ${FONT_BODY}`;
+    const noteLines = edition.frontCoverCaptionNote
+      ? wrapText(ctx, edition.frontCoverCaptionNote, dInnerW)
+      : [];
+    const noteLineH = 38;
+
+    const descBoxH =
+      32 + // top pad
+      34 + // badge
+      18 + // gap
+      titleLines.length * titleLineH +
+      16 + // rule gap
+      16 + // post-rule gap
+      noteLines.length * noteLineH +
+      28; // bottom pad
+
+    const dBoxX = mx + mw - descBoxW - insetPad;
+    const dBoxY = bottomLimit - descBoxH - insetPad;
+
+    // Soft dark gallery drop-shadow separating crisp parchment card from the painting backdrop
+    ctx.fillStyle = 'rgba(12, 10, 8, 0.48)';
+    ctx.fillRect(dBoxX + 10, dBoxY + 12, descBoxW, descBoxH);
+
+    // Crisp opaque archival newsprint plaque + classic double editorial border
+    ctx.fillStyle = PAPER_WHITE;
+    ctx.fillRect(dBoxX, dBoxY, descBoxW, descBoxH);
     ctx.strokeStyle = INK_DARK;
     ctx.lineWidth = 5;
-    ctx.strokeRect(indexX + 2.5, dBoxY + 2.5, indexW - 5, descBoxH - 5);
+    ctx.strokeRect(dBoxX + 2.5, dBoxY + 2.5, descBoxW - 5, descBoxH - 5);
     ctx.lineWidth = 1.5;
-    ctx.strokeRect(indexX + 10, dBoxY + 10, indexW - 20, descBoxH - 20);
+    ctx.strokeRect(dBoxX + 10, dBoxY + 10, descBoxW - 20, descBoxH - 20);
 
-    const dPadX = 32;
-    const dInnerW = indexW - dPadX * 2;
-    let dy = dBoxY + 38;
+    let dy = dBoxY + 32;
 
     const badgeText = 'IN PRIMA PAGINA · PARIGI 1884';
-    ctx.font = `700 22px ${FONT_CONDENSED}`;
-    const bw = Math.min(dInnerW, ctx.measureText(badgeText).width + 24);
+    ctx.font = `700 21px ${FONT_CONDENSED}`;
+    const bw = Math.min(dInnerW, ctx.measureText(badgeText).width + 22);
     ctx.fillStyle = INK_DARK;
-    ctx.fillRect(indexX + dPadX, dy, bw, 36);
+    ctx.fillRect(dBoxX + dPadX, dy, bw, 34);
     ctx.fillStyle = PAPER_WHITE;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillText(badgeText, indexX + dPadX + 12, dy + 19);
-    dy += 58;
+    ctx.fillText(badgeText, dBoxX + dPadX + 11, dy + 18);
+    dy += 52;
 
-    if (edition.frontCoverCaptionTitle) {
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    if (titleLines.length > 0) {
       ctx.fillStyle = INK_DARK;
-      ctx.font = `900 38px ${FONT_HEADLINE}`;
-      const titleRes = drawWrappedText(
-        ctx,
-        edition.frontCoverCaptionTitle,
-        indexX + dPadX,
-        dy,
-        dInnerW,
-        48,
-        5,
-      );
-      dy = titleRes.endY + 22;
+      ctx.font = `900 35px ${FONT_HEADLINE}`;
+      for (const line of titleLines) {
+        ctx.fillText(line, dBoxX + dPadX, dy);
+        dy += titleLineH;
+      }
+      dy += 14;
     }
 
-    drawHairline(ctx, indexX + dPadX, dy, indexX + indexW - dPadX, dy, 1.8, 'rgba(17,17,16,0.45)');
-    dy += 24;
+    drawHairline(ctx, dBoxX + dPadX, dy, dBoxX + descBoxW - dPadX, dy, 1.8, 'rgba(17,17,16,0.45)');
+    dy += 16;
 
-    if (edition.frontCoverCaptionNote) {
+    if (noteLines.length > 0) {
       ctx.fillStyle = INK_BODY;
-      ctx.font = `italic 400 32px ${FONT_BODY}`;
-      drawWrappedText(
-        ctx,
-        edition.frontCoverCaptionNote,
-        indexX + dPadX,
-        dy,
-        dInnerW,
-        42,
-        6,
-      );
+      ctx.font = `italic 400 29px ${FONT_BODY}`;
+      for (const line of noteLines) {
+        ctx.fillText(line, dBoxX + dPadX, dy);
+        dy += noteLineH;
+      }
     }
   }
   ctx.restore();
