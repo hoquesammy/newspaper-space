@@ -614,20 +614,22 @@ export class NewspaperRig {
       tiltX = -0.34 * Math.pow(1 - easeSettle, 1.25) + 0.08 * airArc;
       tiltY = 0.48 * Math.pow(1 - easeSettle, 1.4);
 
-      dropFlex = 0.1 + 0.9 * Math.sin(Math.pow(u, 0.8) * Math.PI);
-      fanSpread = Math.sin(Math.pow(u, 0.85) * Math.PI);
+      dropFlex = 0.065 + 0.85 * Math.sin(Math.pow(u, 0.82) * Math.PI);
+      fanSpread = 0.1 + 0.85 * Math.sin(Math.pow(u, 0.85) * Math.PI);
     } else if (phase === 'closedReady') {
-      // Shot 2 poise: crisp centered cover with living breathing float & micro-tilt
-      flyY = Math.sin(st * 1.8) * 0.035;
-      tiltZ = Math.sin(st * 1.15) * 0.011;
-      tiltX = Math.cos(st * 0.95) * 0.009;
-      tiltY = Math.sin(st * 0.72) * 0.007;
+      // Seamless continuation from flyIn landing -> gentle breathing float ramps in from 0
+      const breath = clamp01(st / 0.7);
+      const smoothBreath = breath * breath * (3 - 2 * breath);
+      flyY = Math.sin(st * 1.8) * 0.035 * smoothBreath;
+      tiltZ = Math.sin(st * 1.15) * 0.011 * smoothBreath;
+      tiltX = (Math.cos(st * 0.95) - 1.0) * 0.008 * smoothBreath;
+      tiltY = Math.sin(st * 0.72) * 0.007 * smoothBreath;
       dropFlex = 0.065;
       fanSpread = 0.1;
 
-      // Gentle golden lamp shimmer sweeping once right after the Shot 1 -> Shot 2 hard cut
-      if (st >= 0.1 && st <= 1.2) {
-        coverSheen = clamp01((st - 0.1) / 1.1);
+      // Gentle golden lamp shimmer sweeping once right after smooth landing
+      if (st >= 0.08 && st <= 1.18) {
+        coverSheen = clamp01((st - 0.08) / 1.1);
       }
     } else if (phase === 'opening') {
       // Smoothly damp out breathing poise as the cover opens & spread expands
@@ -665,19 +667,21 @@ export class NewspaperRig {
     const rightScaleY = Math.max(0.35, 1.0 - 0.58 * transferRatio);
     const leftScaleY = Math.max(0.08, 0.08 + 0.54 * transferRatio);
 
+    const isClosing = phase === 'closing';
     const showStacks =
       phase !== 'flyIn' || timeline.flyInProgress >= 0.86;
-    this.rightStackMesh.visible = showStacks;
+    this.rightStackMesh.visible = showStacks && (!isClosing || openP < 0.12);
     this.rightStackMesh.scale.y = rightScaleY;
     this.rightStackMesh.position.y =
       TABLE_TOP_Y + STACK_MAX_THICKNESS * rightScaleY * 0.5;
 
-    this.leftStackMesh.visible = showStacks && openP > 0.05;
+    // Never leave the left stack box behind while folding the newspaper closed!
+    this.leftStackMesh.visible = showStacks && !isClosing && openP > 0.05;
     this.leftStackMesh.scale.y = leftScaleY;
     this.leftStackMesh.position.y =
       TABLE_TOP_Y + STACK_MAX_THICKNESS * leftScaleY * 0.5;
 
-    this.spineCordMesh.visible = openP > 0.08;
+    this.spineCordMesh.visible = !isClosing && openP > 0.08;
 
     // --- 4. Fanned Trailing Inner Broadsheet Leaves (Closed / Fly-In / End of Close) ---
     const showFannedLeaves =
@@ -717,7 +721,6 @@ export class NewspaperRig {
     }
 
     // --- 5. Front Cover Turning Leaf ---
-    const isClosing = phase === 'closing';
     const coverActive =
       phase === 'flyIn' ||
       phase === 'closedReady' ||
@@ -734,22 +737,17 @@ export class NewspaperRig {
         rightTopY * (1 - archBlend) +
         Math.max(rightTopY, openClearanceY) * archBlend;
 
-      // Smooth fade-in as the cover lifts off the left spread at the start of closing
-      const closeOpacity = isClosing
-        ? easeOutCubic(clamp01(timeline.closeProgress / 0.12))
-        : 1.0;
-
-      // During closing, back face uses crisp leftBaseMap so lifting off the spread looks seamless
+      // During closing, the underside shows the real printed left page as it lifts cleanly off the spread
       this.coverLeafMat.uniforms.uBackMap.value = isClosing
-        ? this.paperTextures.leftBaseMap
+        ? this.printAssets.leftPrintMap
         : fallbackMap;
       this.coverLeafMat.uniforms.uTurnProgress.value = openP;
       this.coverLeafMat.uniforms.uRestArchScale.value = archBlend;
       this.coverLeafMat.uniforms.uVelocity.value =
-        Math.sin(openP * Math.PI) * (isClosing ? 0.34 : 0.48);
+        Math.sin(openP * Math.PI) * (isClosing ? 0.3 : 0.48);
       this.coverLeafMat.uniforms.uTime.value = t;
       this.coverLeafMat.uniforms.uDropFlex.value = dropFlex;
-      this.coverLeafMat.uniforms.uOpacity.value = closeOpacity;
+      this.coverLeafMat.uniforms.uOpacity.value = 1.0;
       this.coverLeafMat.uniforms.uSheenTime.value = coverSheen;
     }
 
@@ -855,11 +853,11 @@ export class NewspaperRig {
     const showRightFinal =
       phase === 'openInteractive' ||
       finalLeafStarted ||
-      (isClosing && openP > 0.05);
+      (isClosing && openP > 0.02);
+    // During closing, the left page IS the lifting cover leaf (showing leftPrintMap on its back),
+    // so leftSpreadMesh hides immediately on close start — leaving clean dark void on the left!
     const showLeftFinal =
-      phase === 'openInteractive' ||
-      finalLeafFinished ||
-      (isClosing && openP > 0.84);
+      phase === 'openInteractive' || finalLeafFinished;
 
     this.rightSpreadMesh.visible = showRightFinal;
     this.leftSpreadMesh.visible = showLeftFinal;

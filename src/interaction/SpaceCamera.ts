@@ -15,14 +15,11 @@ type FocusChangeCallback = (sectionId: string | null) => void;
 // Two-Shot Camera Choreography Constants
 // ---------------------------------------------------------------------------
 
-// Shot 1 (0.0s - 2.2s): Low-angle kinetic tracking shot alongside incoming newspaper
-const SHOT1_START_POS = new THREE.Vector3(-4.8, 2.3, 6.8);
-const SHOT1_START_LOOK = new THREE.Vector3(-1.6, 1.5, -1.2);
+// Smooth continuous flowing fly-in start pose -> sweeps directly into CLOSED_SHOT2_POS
+const SHOT1_START_POS = new THREE.Vector3(-4.8, 2.6, 7.6);
+const SHOT1_START_LOOK = new THREE.Vector3(-1.8, 1.4, -1.2);
 
-const SHOT1_END_POS = new THREE.Vector3(-1.5, 3.6, 5.4);
-const SHOT1_END_LOOK = new THREE.Vector3(-0.2, 0.3, -0.1);
-
-// Shot 2 (Hard Cut at 2.2s): Poised authoritative readable angle for closed front cover
+// Poised authoritative readable angle where the closed front cover lands smoothly
 const CLOSED_SHOT2_POS = new THREE.Vector3(0.0, 10.8, 5.0);
 const CLOSED_SHOT2_LOOK = new THREE.Vector3(0.0, 0.0, 0.12);
 
@@ -323,15 +320,17 @@ export class SpaceCamera {
     nextPhase: AnimationPhase,
   ): void {
     if (nextPhase === 'closedReady') {
-      // INSTANT HARD CUT from Shot 1 -> Shot 2: zero slow blend!
-      const closedPos = this.getAspectAdjustedPos(
-        CLOSED_SHOT2_POS,
-        CLOSED_SHOT2_LOOK,
-        this.tmpClosedPos,
-      );
-      this.camera.position.copy(closedPos);
-      this.camera.lookAt(CLOSED_SHOT2_LOOK);
-      this.lastLookAt.copy(CLOSED_SHOT2_LOOK);
+      // Seamless continuation from the exact end pose of flyIn (or closing) — zero jump!
+      if (prevPhase !== 'flyIn' && prevPhase !== 'closing') {
+        const closedPos = this.getAspectAdjustedPos(
+          CLOSED_SHOT2_POS,
+          CLOSED_SHOT2_LOOK,
+          this.tmpClosedPos,
+        );
+        this.camera.position.copy(closedPos);
+        this.camera.lookAt(CLOSED_SHOT2_LOOK);
+        this.lastLookAt.copy(CLOSED_SHOT2_LOOK);
+      }
       return;
     }
 
@@ -364,27 +363,29 @@ export class SpaceCamera {
     );
 
     if (timeline.phase === 'flyIn') {
-      // Shot 1 (0.0s - 2.2s): Heroic low-angle kinetic tracking shot alongside billowing paper
+      // One continuous flowing crane shot: starts low & sweeping alongside the flying paper,
+      // then arcs smoothly upward and settles with zero velocity discontinuity onto closedPos!
       const u = clamp01(timeline.flyInProgress);
       const posBlend = easeInOutCubic(u);
       const lookBlend = easeOutCubic(u);
       const arcSwing = Math.sin(u * Math.PI);
+      const lateDamp = 1 - u * u;
 
-      this.tmpPos.lerpVectors(SHOT1_START_POS, SHOT1_END_POS, posBlend);
-      this.tmpPos.x += arcSwing * 0.42;
-      this.tmpPos.y += arcSwing * 0.2;
-      this.tmpPos.z += arcSwing * 0.28;
+      this.tmpPos.lerpVectors(SHOT1_START_POS, closedPos, posBlend);
+      this.tmpPos.x += arcSwing * 1.45 * lateDamp;
+      this.tmpPos.y -= arcSwing * 1.35 * lateDamp;
+      this.tmpPos.z += arcSwing * 1.25 * lateDamp;
 
-      this.tmpLook.lerpVectors(SHOT1_START_LOOK, SHOT1_END_LOOK, lookBlend);
-      this.tmpLook.y += arcSwing * 0.14;
+      this.tmpLook.lerpVectors(SHOT1_START_LOOK, CLOSED_SHOT2_LOOK, lookBlend);
+      this.tmpLook.y += arcSwing * 0.25 * lateDamp;
     } else if (timeline.phase === 'closedReady') {
-      // Shot 2 (Hard Cut): Poised authoritative readable angle with gentle subtle breathing
+      // Smooth continuous poise right after landing with gentle breathing ramped in softly
       const st = timeline.stageTime;
-      const breathRamp = clamp01(st / 0.35);
+      const breathRamp = smoothstep(0, 0.7, st);
       this.tmpPos.set(
         closedPos.x + Math.sin(st * 0.65) * 0.035 * breathRamp,
         closedPos.y + Math.sin(st * 0.85) * 0.04 * breathRamp,
-        closedPos.z + Math.cos(st * 0.55) * 0.03 * breathRamp,
+        closedPos.z + (Math.cos(st * 0.55) - 1.0) * 0.03 * breathRamp,
       );
       this.tmpLook.copy(CLOSED_SHOT2_LOOK);
     } else if (timeline.phase === 'opening') {

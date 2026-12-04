@@ -13,7 +13,7 @@ export interface PresentationHUDCallbacks {
 }
 
 const PHASE_LABELS: Record<AnimationPhase, string> = {
-  flyIn: 'Shot 1 · Fly-In',
+  flyIn: 'Fly-In',
   closedReady: 'Ready · Click Open',
   opening: 'Opening Spread',
   openInteractive: 'Present · Click Red Dots',

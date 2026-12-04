@@ -1,9 +1,9 @@
 import type { OpenSubPhase, PresentationStage, TimelineState } from '../types';
 
 export const TIMING = {
-  /** Shot 1: Low-angle kinetic newspaper fly-in before HARD CUT to Shot 2 */
-  flyInDuration: 2.2,
-  /** Brief subtle editorial gleam right after Shot 1 -> Shot 2 hard cut */
+  /** Smooth continuous sweeping fly-in & landing before the left-side Open button appears */
+  flyInDuration: 3.0,
+  /** Unused shutter gleam kept at 0 for seamless single-flow transition */
   cutFlashDuration: 0.28,
   /** Inside 'opening': front cover opens cleanly */
   coverOpenDuration: 0.85,
@@ -92,15 +92,12 @@ export function evaluateStageTimeline(
   }
 
   if (stage === 'closedReady') {
-    // Crisp editorial shutter flash decays quickly right after the hard cut from Shot 1 -> Shot 2
-    const flashT = clamp01(stageTime / TIMING.cutFlashDuration);
-    const cutFlash = Math.pow(1 - flashT, 2.2);
     return {
       time,
       stageTime,
       phase: 'closedReady',
       cameraShot: 2,
-      cutFlash,
+      cutFlash: 0,
       flyInProgress: 1,
       openCoverProgress: 0,
       sweepProgress: 0,
@@ -189,10 +186,9 @@ export function evaluateStageTimeline(
 
   if (stage === 'closing') {
     const closeProgress = clamp01(stageTime / TIMING.closingDuration);
-    // Smoothly fold front cover right-over-left from 1.0 -> 0.0
+    // Smoothly fold front cover right-over-left from 1.0 -> 0.0 while keeping real printed pages visible underneath
     const openCoverProgress = 1 - easeInOutQuart(closeProgress);
-    const dotsProgress = 1 - easeOutCubic(closeProgress / 0.22);
-    const fadeText = 1 - easeOutCubic((closeProgress - 0.1) / 0.45);
+    const dotsProgress = 1 - easeOutCubic(closeProgress / 0.18);
     return {
       time,
       stageTime,
@@ -205,8 +201,8 @@ export function evaluateStageTimeline(
       sweepVelocity: 0,
       settleProgress: 0,
       zoomOutProgress: 1 - easeInOutQuart(closeProgress),
-      mastheadReveal: fadeText,
-      sectionReveals: new Array(count).fill(fadeText),
+      mastheadReveal: 1,
+      sectionReveals: new Array(count).fill(1),
       dotsProgress,
       closeProgress,
       openSubPhase: 'none',
