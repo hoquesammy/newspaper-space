@@ -13,11 +13,11 @@ export interface PresentationHUDCallbacks {
 }
 
 const PHASE_LABELS: Record<AnimationPhase, string> = {
-  flyIn: 'Fly-In',
-  closedReady: 'Ready · Click Open',
-  opening: 'Opening Spread',
-  openInteractive: 'Present · Click Red Dots',
-  closing: 'Closing Edition',
+  flyIn: 'Arrivo',
+  closedReady: 'Pronto · Clicca Apri',
+  opening: 'Apertura',
+  openInteractive: 'Esplora · Punti Rossi',
+  closing: 'Chiusura',
 };
 
 const PACE_OPTIONS = [0.75, 1, 1.25, 1.5] as const;
@@ -92,14 +92,14 @@ export class PresentationHUD {
     this.cutFlashOverlay.className = 'cinema-cut-flash';
     this.cutFlashOverlay.setAttribute('aria-hidden', 'true');
 
-    // 1. Left-side "Open" stage action button (visible in closedReady)
+    // 1. Left-side "Apri" stage action button (visible in closedReady)
     this.openStageBtn = document.createElement('button');
     this.openStageBtn.type = 'button';
     this.openStageBtn.className = 'stage-action-btn stage-open-btn';
-    this.openStageBtn.setAttribute('aria-label', 'Open newspaper spread (Space or Enter)');
+    this.openStageBtn.setAttribute('aria-label', 'Apri il giornale (Spazio o Invio)');
     this.openStageBtn.setAttribute('aria-hidden', 'true');
     this.openStageBtn.tabIndex = -1;
-    this.openStageBtn.innerHTML = `<span class="stage-action-icon" aria-hidden="true">${ICONS.openBook}</span><span class="stage-action-label">Open</span>`;
+    this.openStageBtn.innerHTML = `<span class="stage-action-icon" aria-hidden="true">${ICONS.openBook}</span><span class="stage-action-label">Apri</span>`;
     this.openStageBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       if (this.canOpenNow) {
@@ -109,14 +109,14 @@ export class PresentationHUD {
     this.openStageBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
     this.openStageBtn.addEventListener('dblclick', (e) => e.stopPropagation());
 
-    // 2. Right-side "Close" stage action button (visible in openInteractive global overview)
+    // 2. Right-side "Chiudi" stage action button (visible in openInteractive global overview)
     this.closeStageBtn = document.createElement('button');
     this.closeStageBtn.type = 'button';
     this.closeStageBtn.className = 'stage-action-btn stage-close-btn';
-    this.closeStageBtn.setAttribute('aria-label', 'Close newspaper spread');
+    this.closeStageBtn.setAttribute('aria-label', 'Chiudi il giornale');
     this.closeStageBtn.setAttribute('aria-hidden', 'true');
     this.closeStageBtn.tabIndex = -1;
-    this.closeStageBtn.innerHTML = `<span class="stage-action-label">Close</span><span class="stage-action-icon" aria-hidden="true">${ICONS.closeBook}</span>`;
+    this.closeStageBtn.innerHTML = `<span class="stage-action-label">Chiudi</span><span class="stage-action-icon" aria-hidden="true">${ICONS.closeBook}</span>`;
     this.closeStageBtn.addEventListener('click', (e) => {
       e.stopPropagation();
       this.callbacks.onCloseNewspaper();
@@ -128,12 +128,12 @@ export class PresentationHUD {
     this.hintPill = document.createElement('div');
     this.hintPill.className = 'hud-hint';
     this.hintPill.setAttribute('role', 'status');
-    this.hintPill.innerHTML = `<span class="hud-hint-dot" aria-hidden="true"></span><span>Click any red dot to reveal &amp; read · Drag to pan · Scroll to zoom</span>`;
+    this.hintPill.innerHTML = `<span class="hud-hint-dot" aria-hidden="true"></span><span>Clicca un punto rosso per leggere · Trascina per spostarti · Scorri per zoomare</span>`;
 
     // 4. Main floating glass presentation bar
     this.bar = document.createElement('nav');
     this.bar.className = 'hud-bar';
-    this.bar.setAttribute('aria-label', 'Presentation controls');
+    this.bar.setAttribute('aria-label', 'Controlli presentazione');
 
     // Phase + live clock group
     const statusGroup = document.createElement('div');
@@ -159,8 +159,8 @@ export class PresentationHUD {
 
     this.skipBtn = this.createIconButton(
       ICONS.skip,
-      'Skip Intro',
-      'Skip intro animation to interactive view',
+      'Salta Intro',
+      'Salta animazione iniziale',
       () => {
         this.callbacks.onSkipIntro();
       },
@@ -169,8 +169,8 @@ export class PresentationHUD {
 
     const replayBtn = this.createIconButton(
       ICONS.replay,
-      'Replay',
-      'Replay full intro animation (R)',
+      'Rigioca',
+      'Ripeti animazione iniziale (R)',
       () => {
         this.hintDismissed = false;
         this.hintPill.classList.remove('is-dismissed');
@@ -181,8 +181,8 @@ export class PresentationHUD {
 
     this.overviewBtn = this.createIconButton(
       ICONS.overview,
-      'Overview',
-      'Reset camera to full newspaper overview (0)',
+      'Panoramica',
+      'Torna alla vista panoramica (0)',
       () => {
         this.callbacks.onResetView();
       },
@@ -198,7 +198,7 @@ export class PresentationHUD {
     this.prevBtn = this.createIconButton(
       ICONS.prev,
       '',
-      'Previous newspaper section (Left Arrow)',
+      'Sezione precedente (Freccia sinistra)',
       () => {
         this.dismissHint();
         this.callbacks.onPrevSection();
@@ -208,13 +208,13 @@ export class PresentationHUD {
 
     this.sectionBadgeEl = document.createElement('span');
     this.sectionBadgeEl.className = 'hud-section-badge';
-    this.sectionBadgeEl.textContent = '–/6';
+    this.sectionBadgeEl.textContent = '–/4';
     this.sectionBadgeEl.setAttribute('aria-live', 'polite');
 
     this.nextBtn = this.createIconButton(
       ICONS.next,
       '',
-      'Next newspaper section (Right Arrow)',
+      'Sezione successiva (Freccia destra)',
       () => {
         this.dismissHint();
         this.callbacks.onNextSection();
@@ -228,14 +228,14 @@ export class PresentationHUD {
     const paceGroup = document.createElement('div');
     paceGroup.className = 'hud-group hud-pace';
     paceGroup.setAttribute('role', 'group');
-    paceGroup.setAttribute('aria-label', 'Animation playback speed');
+    paceGroup.setAttribute('aria-label', 'Velocità animazione');
 
     for (const speed of PACE_OPTIONS) {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'hud-pace-btn';
       btn.textContent = `${speed}×`;
-      btn.setAttribute('aria-label', `Set playback speed to ${speed}x`);
+      btn.setAttribute('aria-label', `Imposta velocità ${speed}x`);
       btn.setAttribute('aria-pressed', speed === this.currentSpeed ? 'true' : 'false');
       if (speed === this.currentSpeed) {
         btn.classList.add('is-active');
@@ -252,7 +252,7 @@ export class PresentationHUD {
     const hideBtn = this.createIconButton(
       ICONS.hideHud,
       '',
-      'Hide controls for presentation (H)',
+      'Nascondi controlli (H)',
       () => this.toggleHudVisibility(),
       'hud-btn hud-btn-icon hud-btn-ghost',
     );
@@ -272,8 +272,8 @@ export class PresentationHUD {
     // 5. Discreet floating restore pill when HUD is hidden
     this.showHudBtn = this.createIconButton(
       ICONS.showHud,
-      'Controls',
-      'Show presentation controls (H)',
+      'Controlli',
+      'Mostra controlli presentazione (H)',
       () => this.toggleHudVisibility(),
       'hud-restore-btn',
     );

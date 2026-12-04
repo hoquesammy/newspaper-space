@@ -60,7 +60,7 @@ export function evaluateStageTimeline(
   stage: PresentationStage,
   rawStageTime: number,
   totalClock: number,
-  sectionCount = 6,
+  sectionCount = 4,
 ): TimelineState {
   const stageTime = Math.max(0, rawStageTime);
   const time = Math.max(0, totalClock);

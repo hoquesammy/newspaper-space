@@ -13,20 +13,31 @@ export type IllustrationType =
   | 'crowd-celebration'
   | 'timeline-strip'
   | 'press-camera'
-  | 'europe-map';
+  | 'europe-map'
+  | 'art-nouveau-mucha';
+
+export interface DialogueExchange {
+  question: string;
+  answer: string;
+}
 
 export interface NewspaperSection {
   id: string;
   order: number;
   page: PageSide;
-  kicker: string;
+  kicker?: string;
   headline: string;
-  byline: string;
+  subtitle?: string;
+  byline?: string;
   lead: string;
   paragraphs: string[];
+  dialogue?: DialogueExchange[];
+  subDescription?: string;
   pullQuote?: string;
   caption?: string;
   illustrationType?: IllustrationType;
+  /** Optional external/local image URL to replace the procedural demo illustration later */
+  imageUrl?: string;
   rect: NormalizedRect;
   dotAnchor: { u: number; v: number };
 }
@@ -63,11 +74,11 @@ export interface TimelineState {
   /** Elapsed seconds inside the active stage */
   stageTime: number;
   phase: AnimationPhase;
-  /** Two-shot camera choreography: Shot 1 (Fly-In) -> Hard Cut -> Shot 2 (Readable Presentation) */
+  /** Camera stage indicator */
   cameraShot: 1 | 2;
-  /** Brief subtle editorial shutter gleam on the Shot 1 -> Shot 2 hard cut (0..1) */
+  /** Optional shutter gleam value (0 in smooth flow) */
   cutFlash: number;
-  /** 0..1 progress of the kinetic fly-in */
+  /** 0..1 progress of the smooth flowing fly-in */
   flyInProgress: number;
   /** 0 (closed cover) -> 1 (wide open spread); reverses 1 -> 0 during 'closing' */
   openCoverProgress: number;
@@ -83,15 +94,15 @@ export interface TimelineState {
   mastheadReveal: number;
   /** 0..1 sequential ink reveal per section block */
   sectionReveals: number[];
-  /** 0..1 visibility of the 6 red corner attract dots */
+  /** 0..1 visibility of the red corner attract dots */
   dotsProgress: number;
   /** 0..1 reverse fold progress during 'closing' */
   closeProgress: number;
   /** Sub-stage within 'opening' */
   openSubPhase: OpenSubPhase;
-  /** True when closed & ready for presenter to click the left-side "Open" button */
+  /** True when closed & ready for presenter to click the left-side "Apri" button */
   canOpen: boolean;
-  /** True when open & interactive (presenter can click the right-side "Close" button in overview) */
+  /** True when open & interactive (presenter can click the right-side "Chiudi" button in overview) */
   canClose: boolean;
   /** True when open spread free-roam & red-dot selection are active */
   isInteractive: boolean;

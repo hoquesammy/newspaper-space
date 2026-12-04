@@ -88,7 +88,7 @@ export class HotspotOverlay {
       button.dataset.sectionId = section.id;
       button.setAttribute(
         'aria-label',
-        `Focus section ${formatOrder(section.order)}: ${section.headline}`,
+        `Esplora sezione ${formatOrder(section.order)}: ${section.headline}`,
       );
       button.style.visibility = 'hidden';
       button.style.opacity = '0';
@@ -145,11 +145,11 @@ export class HotspotOverlay {
       this.itemsById.set(section.id, item);
     });
 
-    // Dedicated floating target-directed "Next · 02 ->" / "Overview" button on active section
+    // Dedicated floating target-directed "Avanti · 02 ->" / "Panoramica" button on active section
     this.nextBtn = document.createElement('button');
     this.nextBtn.type = 'button';
     this.nextBtn.className = 'hotspot-next-btn';
-    this.nextBtn.setAttribute('aria-label', 'Move to next section');
+    this.nextBtn.setAttribute('aria-label', 'Vai alla sezione successiva');
     this.nextBtn.style.visibility = 'hidden';
     this.nextBtn.style.opacity = '0';
     this.nextBtn.style.pointerEvents = 'none';
@@ -235,8 +235,8 @@ export class HotspotOverlay {
 
       // Keep ARIA label synchronized with active/exit state
       const expectedLabel = isActive
-        ? 'Exit section view'
-        : `Focus section ${formatOrder(section.order)}: ${section.headline}`;
+        ? 'Chiudi sezione'
+        : `Esplora sezione ${formatOrder(section.order)}: ${section.headline}`;
       if (button.getAttribute('aria-label') !== expectedLabel) {
         button.setAttribute('aria-label', expectedLabel);
       }
@@ -296,15 +296,15 @@ export class HotspotOverlay {
       this.activeIsFinalSection = isFinal;
 
       if (isFinal) {
-        this.nextBtnLabel.textContent = 'Overview';
+        this.nextBtnLabel.textContent = 'Panoramica';
         this.nextBtnIcon.innerHTML = OVERVIEW_RETURN_SVG;
-        this.nextBtn.setAttribute('aria-label', 'Return to full newspaper overview');
+        this.nextBtn.setAttribute('aria-label', 'Torna alla panoramica del giornale');
         this.nextBtn.classList.add('is-overview');
       } else {
         const nextOrder = formatOrder(section.order + 1);
-        this.nextBtnLabel.textContent = `Next · ${nextOrder}`;
+        this.nextBtnLabel.textContent = `Avanti · ${nextOrder}`;
         this.nextBtnIcon.innerHTML = NEXT_ARROW_SVG;
-        this.nextBtn.setAttribute('aria-label', 'Move to next section');
+        this.nextBtn.setAttribute('aria-label', 'Vai alla sezione successiva');
         this.nextBtn.classList.remove('is-overview');
       }
     }

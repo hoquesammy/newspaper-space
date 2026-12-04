@@ -72,6 +72,7 @@ async function waitForFonts(): Promise<void> {
     '600 38px "Newsreader"',
     '700 38px "Newsreader"',
     'italic 400 28px "Newsreader"',
+    'italic 700 32px "Newsreader"',
     '600 24px "IBM Plex Mono"',
   ];
   const loads = fontSpecs.map((spec) => document.fonts.load(spec).catch(() => []));
@@ -888,11 +889,11 @@ function drawTimelineStripPlate(
       o.stroke();
 
       const milestones = [
-        { t: 0.09, year: 'AUG 1961', label: 'WALL ERECTED' },
-        { t: 0.3, year: 'JUN 1963', label: 'BERLIN SPEECH' },
-        { t: 0.51, year: 'MAY 1989', label: 'HUNGARY WIRE CUT' },
-        { t: 0.72, year: 'OCT 1989', label: 'LEIPZIG VIGILS' },
-        { t: 0.91, year: 'NOV 9, 1989', label: 'GATES OPEN' },
+        { t: 0.09, year: '1889', label: 'TORRE EIFFEL' },
+        { t: 0.3, year: '1894', label: 'GISMONDA' },
+        { t: 0.51, year: '1895', label: 'CINEMATOGRAFO' },
+        { t: 0.72, year: '1898', label: 'ART NOUVEAU' },
+        { t: 0.91, year: '1900', label: 'PARIGI EXPO' },
       ];
 
       const fontScale = Math.max(0.85, ow / 1380);
@@ -1161,6 +1162,129 @@ function drawCheckpointMapPlate(
   );
 }
 
+function drawArtNouveauMuchaScene(
+  g: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+): void {
+  // Luminous Belle Époque poster backdrop gradient
+  const bg = g.createLinearGradient(0, 0, 0, h);
+  bg.addColorStop(0, '#1e1e1e');
+  bg.addColorStop(0.42, '#7d7d7d');
+  bg.addColorStop(0.78, '#dcdcdc');
+  bg.addColorStop(1, '#3b3b3b');
+  g.fillStyle = bg;
+  g.fillRect(0, 0, w, h);
+
+  // Soft radiant halo behind the central Art Nouveau medallion
+  const cx = w * 0.5;
+  const cy = h * 0.48;
+  const haloR = Math.min(w * 0.34, h * 0.76);
+  const rad = g.createRadialGradient(cx, cy, haloR * 0.08, cx, cy, haloR * 1.4);
+  rad.addColorStop(0, 'rgba(255,255,255,0.96)');
+  rad.addColorStop(0.55, 'rgba(225,225,225,0.58)');
+  rad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = rad;
+  g.fillRect(0, 0, w, h);
+
+  // Subtle Grand Palais / Exposition 1900 glass dome & arched pavilions in far horizon
+  g.fillStyle = '#404040';
+  g.beginPath();
+  g.arc(w * 0.22, h * 0.78, h * 0.34, Math.PI, 0);
+  g.arc(w * 0.78, h * 0.78, h * 0.34, Math.PI, 0);
+  g.fill();
+
+  // Parisian boulevard lamps flanking left & right
+  g.strokeStyle = '#181818';
+  g.fillStyle = '#181818';
+  for (const lx of [0.11, 0.26, 0.74, 0.89]) {
+    const px = lx * w;
+    g.lineWidth = Math.max(1.5, w * 0.005);
+    g.beginPath();
+    g.moveTo(px, h * 0.94);
+    g.lineTo(px, h * 0.42);
+    g.stroke();
+    // Glowing electric Belle Époque globe lamp
+    const lampGlow = g.createRadialGradient(px, h * 0.39, 0, px, h * 0.39, h * 0.14);
+    lampGlow.addColorStop(0, 'rgba(255,255,255,0.98)');
+    lampGlow.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = lampGlow;
+    g.beginPath();
+    g.arc(px, h * 0.39, h * 0.14, 0, Math.PI * 2);
+    g.fill();
+  }
+
+  // Iconic Mucha circular zodiac/floral halo ring in center
+  g.strokeStyle = '#141414';
+  g.lineWidth = Math.max(2.2, h * 0.025);
+  g.beginPath();
+  g.arc(cx, cy, haloR * 0.56, 0, Math.PI * 2);
+  g.stroke();
+
+  g.lineWidth = Math.max(1.2, h * 0.012);
+  g.beginPath();
+  g.arc(cx, cy, haloR * 0.68, 0, Math.PI * 2);
+  g.stroke();
+
+  // Stylized petal rays radiating around the Mucha medallion
+  for (let i = 0; i < 16; i++) {
+    const ang = (i / 16) * Math.PI * 2;
+    const x1 = cx + Math.cos(ang) * haloR * 0.57;
+    const y1 = cy + Math.sin(ang) * haloR * 0.57;
+    const x2 = cx + Math.cos(ang) * haloR * 0.67;
+    const y2 = cy + Math.sin(ang) * haloR * 0.67;
+    g.beginPath();
+    g.moveTo(x1, y1);
+    g.lineTo(x2, y2);
+    g.stroke();
+  }
+
+  // Graceful Art Nouveau silhouette figure + flowing arabesque hair inside medallion
+  g.fillStyle = '#121212';
+  // Flowing gown shoulders
+  g.beginPath();
+  g.moveTo(cx - haloR * 0.34, h * 0.96);
+  g.quadraticCurveTo(cx - haloR * 0.16, cy + haloR * 0.25, cx, cy + haloR * 0.16);
+  g.quadraticCurveTo(cx + haloR * 0.16, cy + haloR * 0.25, cx + haloR * 0.34, h * 0.96);
+  g.closePath();
+  g.fill();
+
+  // Head & floral crown silhouette
+  g.beginPath();
+  g.arc(cx, cy - haloR * 0.06, haloR * 0.17, 0, Math.PI * 2);
+  g.fill();
+
+  // Sinuous Art Nouveau whiplash hair & botanical lily curves
+  g.strokeStyle = '#141414';
+  g.lineWidth = Math.max(1.8, h * 0.018);
+  for (const side of [-1, 1]) {
+    g.beginPath();
+    g.moveTo(cx + side * haloR * 0.14, cy - haloR * 0.08);
+    g.bezierCurveTo(
+      cx + side * haloR * 0.52,
+      cy - haloR * 0.24,
+      cx + side * haloR * 0.72,
+      cy + haloR * 0.22,
+      cx + side * haloR * 1.15,
+      cy + haloR * 0.04,
+    );
+    g.stroke();
+
+    g.lineWidth = Math.max(1.2, h * 0.011);
+    g.beginPath();
+    g.moveTo(cx + side * haloR * 0.28, cy + haloR * 0.28);
+    g.bezierCurveTo(
+      cx + side * haloR * 0.8,
+      cy + haloR * 0.45,
+      cx + side * haloR * 1.1,
+      cy - haloR * 0.35,
+      cx + side * haloR * 1.55,
+      cy - haloR * 0.18,
+    );
+    g.stroke();
+  }
+}
+
 function drawIllustration(
   ctx: CanvasRenderingContext2D,
   type: IllustrationType,
@@ -1173,6 +1297,58 @@ function drawIllustration(
   matInset = 7,
 ): void {
   switch (type) {
+    case 'art-nouveau-mucha':
+      renderHalftonePlate(
+        ctx,
+        x,
+        y,
+        w,
+        h,
+        dotPitch,
+        drawArtNouveauMuchaScene,
+        (o, ox, oy, ow, oh) => {
+          // Crisp engraved Art Nouveau arch border & Parisian 1900 badge
+          o.strokeStyle = INK_DARK;
+          o.lineWidth = 2.4;
+          const pad = Math.min(18, oh * 0.06);
+          o.strokeRect(ox + pad, oy + pad, ow - pad * 2, oh - pad * 2);
+
+          // Ornamental corner botanical flourishes
+          const fl = Math.min(34, oh * 0.14);
+          const corners: Array<[number, number, number, number]> = [
+            [ox + pad, oy + pad, 1, 1],
+            [ox + ow - pad, oy + pad, -1, 1],
+            [ox + pad, oy + oh - pad, 1, -1],
+            [ox + ow - pad, oy + oh - pad, -1, -1],
+          ];
+          for (const [cx0, cy0, sx, sy] of corners) {
+            o.beginPath();
+            o.moveTo(cx0, cy0 + sy * fl);
+            o.quadraticCurveTo(cx0 + sx * fl * 0.35, cy0 + sy * fl * 0.35, cx0 + sx * fl, cy0);
+            o.stroke();
+          }
+
+          // Clean subtle exhibition badge at bottom-right
+          const sc = Math.max(0.75, ow / 1200);
+          const badgeW = Math.round(330 * sc);
+          const badgeH = Math.round(34 * sc);
+          const bx = ox + ow - pad - badgeW - 10;
+          const by = oy + oh - pad - badgeH - 8;
+          o.fillStyle = 'rgba(247, 246, 241, 0.94)';
+          o.fillRect(bx, by, badgeW, badgeH);
+          o.strokeStyle = INK_DARK;
+          o.lineWidth = 1.6;
+          o.strokeRect(bx, by, badgeW, badgeH);
+          o.fillStyle = INK_DARK;
+          o.font = `600 ${Math.round(15 * sc)}px ${FONT_MONO}`;
+          o.textAlign = 'center';
+          o.textBaseline = 'middle';
+          o.fillText('PARIGI · ESPOSIZIONE 1900', bx + badgeW * 0.5, by + badgeH * 0.5 + 1);
+        },
+        outerRuleWidth,
+        matInset,
+      );
+      break;
     case 'wall-silhouettes':
       renderHalftonePlate(
         ctx,
@@ -1207,7 +1383,7 @@ function drawIllustration(
           o.font = `600 ${Math.round(15 * sc)}px ${FONT_MONO}`;
           o.textAlign = 'center';
           o.textBaseline = 'middle';
-          o.fillText('LIVE · MOHRENSTR.', ox + ow * 0.73, oy + oh * 0.855);
+          o.fillText('PARIGI · 1900', ox + ow * 0.73, oy + oh * 0.855);
         },
         outerRuleWidth,
         matInset,
@@ -1580,6 +1756,293 @@ function drawBodyColumns(
 }
 
 // ============================================================================
+// DIALOGUE INTERVIEW SECTION RENDERER (SECTION 4 — ALPHONSE MUCHA 1900)
+// ============================================================================
+
+interface DialogueFlowLine {
+  text: string;
+  font: string;
+  color: string;
+  indent: number;
+  gapAfter: number;
+  isQuestionStart: boolean;
+}
+
+function layoutDialogueColumns(
+  ctx: CanvasRenderingContext2D,
+  exchanges: Array<{ question: string; answer: string }>,
+  w: number,
+  colHeights: number[],
+  fontSize: number,
+  colGap: number,
+): {
+  fontSize: number;
+  lineH: number;
+  colW: number;
+  columns: DialogueFlowLine[][];
+  fitsAll: boolean;
+} {
+  const colCount = colHeights.length;
+  const lineH = Math.round(fontSize * 1.3);
+  const colW = (w - colGap * (colCount - 1)) / colCount;
+  const questionFont = `italic 700 ${fontSize}px ${FONT_BODY}`;
+  const answerFont = `400 ${fontSize}px ${FONT_BODY}`;
+  const flowLines: DialogueFlowLine[] = [];
+
+  exchanges.forEach((ex, idx) => {
+    // Interviewer's question in bold italic with classic Italian dialogue dash (NO "Giornalista:" label)
+    const qText = `— ${ex.question.trim()}`;
+    ctx.font = questionFont;
+    const qWrapped = wrapText(ctx, qText, colW);
+    qWrapped.forEach((ln, li) => {
+      flowLines.push({
+        text: ln,
+        font: questionFont,
+        color: INK_DARK,
+        indent: 0,
+        gapAfter: li === qWrapped.length - 1 ? Math.round(fontSize * 0.28) : 0,
+        isQuestionStart: li === 0,
+      });
+    });
+
+    // Alphonse Mucha's answer in crisp upright serif with Italian guillemets (NO "Alphonse Mucha:" label)
+    const aText = `«${ex.answer.trim()}»`;
+    ctx.font = answerFont;
+    const aWrapped = wrapText(ctx, aText, colW);
+    aWrapped.forEach((ln, li) => {
+      flowLines.push({
+        text: ln,
+        font: answerFont,
+        color: INK_BODY,
+        indent: 0,
+        gapAfter:
+          li === aWrapped.length - 1 && idx < exchanges.length - 1
+            ? Math.round(fontSize * 0.56)
+            : 0,
+        isQuestionStart: false,
+      });
+    });
+  });
+
+  // Compute total text height and distribute proportionally to each column's available height
+  let totalTextH = 0;
+  for (let i = 0; i < flowLines.length; i++) {
+    totalTextH += lineH + (i < flowLines.length - 1 ? flowLines[i].gapAfter : 0);
+  }
+  const totalAvailH = colHeights.reduce((sum, ch) => sum + ch, 0);
+
+  const columns: DialogueFlowLine[][] = Array.from({ length: colCount }, () => []);
+  let cursor = 0;
+  let remainingTextH = totalTextH;
+  let remainingAvailH = totalAvailH;
+
+  for (let c = 0; c < colCount; c++) {
+    const isLast = c === colCount - 1;
+    const avail = colHeights[c];
+    const proportionalH =
+      remainingAvailH > 0 ? remainingTextH * (avail / remainingAvailH) : avail;
+    const tightRatio = totalAvailH > 0 ? totalTextH / totalAvailH : 0;
+    const targetH =
+      isLast || tightRatio > 0.84
+        ? avail
+        : Math.min(avail, proportionalH + lineH * 0.6);
+
+    let usedH = 0;
+    while (cursor < flowLines.length) {
+      const ln = flowLines[cursor];
+      if (usedH + lineH > avail) break;
+      if (!isLast && ln.isQuestionStart && usedH + lineH * 2.4 > avail) break;
+      if (!isLast && columns[c].length > 0 && usedH + lineH > targetH) break;
+
+      columns[c].push(ln);
+      const stepH = lineH + ln.gapAfter;
+      usedH += stepH;
+      remainingTextH -= stepH;
+      cursor++;
+    }
+    remainingAvailH -= avail;
+  }
+
+  return {
+    fontSize,
+    lineH,
+    colW,
+    columns,
+    fitsAll: cursor >= flowLines.length,
+  };
+}
+
+function drawDialogueInterviewSection(
+  ctx: CanvasRenderingContext2D,
+  mask: MaskRecorder,
+  section: NewspaperSection,
+  rx: number,
+  ry: number,
+  rw: number,
+  rh: number,
+  pageW: number,
+  pageH: number,
+): void {
+  const pad = 26;
+  const innerX = rx + pad;
+  const innerY = ry + pad + 6;
+  const innerW = rw - pad * 2;
+  const innerH = rh - pad * 2 - 6;
+
+  // Clearance for red dot at top-right & Panoramica button at bottom-right
+  const dotX = section.dotAnchor.u * pageW;
+  const dotY = section.dotAnchor.v * pageH;
+  const dotClearRight = dotX > rx + rw * 0.6 && dotY < ry + 200 ? 124 : 0;
+  const headerMaxW = innerW - dotClearRight;
+  const bottomRightClear = 94;
+
+  let curY = innerY;
+
+  // 1. SINGLE BOLD TITLE (No duplicate title, no kicker bar clutter — UNMASKED)
+  let headSize = 62;
+  ctx.font = `900 ${headSize}px ${FONT_HEADLINE}`;
+  let headLines = wrapText(ctx, section.headline, headerMaxW);
+  while (headLines.length > 2 && headSize > 44) {
+    headSize -= 2;
+    ctx.font = `900 ${headSize}px ${FONT_HEADLINE}`;
+    headLines = wrapText(ctx, section.headline, headerMaxW);
+  }
+  const headLineH = Math.round(headSize * 1.06);
+  ctx.fillStyle = INK_DARK;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  for (const line of headLines) {
+    ctx.fillText(line, innerX, curY);
+    curY += headLineH;
+  }
+
+  curY += 10;
+  drawHairline(ctx, innerX, curY, innerX + innerW, curY, 2.2, INK_DARK);
+  curY += 12;
+
+  // 2. CLEAN ITALIC SUBTITLE (NO "Subtitle:" prefix — MASKED)
+  if (section.subtitle) {
+    const subSize = 31;
+    const subLineH = 39;
+    ctx.font = `italic 400 ${subSize}px ${FONT_BODY}`;
+    ctx.fillStyle = INK_BODY;
+    const subRes = drawWrappedText(ctx, section.subtitle, innerX, curY, headerMaxW, subLineH, 3);
+    mask.mark(innerX, curY, headerMaxW, subRes.endY - curY + 4);
+    curY = subRes.endY + 14;
+  }
+
+  // 3. WIDE HORIZONTAL DEMO IMAGE BOX (Middle wide box pointed to by user's arrow — UNMASKED)
+  const plateH = 290;
+  if (section.illustrationType) {
+    drawIllustration(ctx, section.illustrationType, innerX, curY, innerW, plateH, 5, 4.5, 8);
+    curY += plateH + 8;
+  }
+
+  if (section.caption) {
+    ctx.font = `italic 400 22px ${FONT_BODY}`;
+    ctx.fillStyle = INK_MUTED;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText(section.caption, innerX, curY);
+    mask.mark(innerX, curY, innerW, 27);
+    curY += 34;
+  }
+
+  drawHairline(ctx, innerX, curY, innerX + innerW, curY, 1.4, 'rgba(17, 17, 16, 0.45)');
+  curY += 16;
+
+  // 4. LOWER AREA: 3 BALANCED DIALOGUE COLUMNS WITH BOTTOM-RIGHT SUB-DESCRIPTION BOX
+  const lowerH = innerY + innerH - curY;
+  const colCount = 3;
+  const colGap = 32;
+  const colW = (innerW - colGap * (colCount - 1)) / colCount;
+  const hasSubDesc = Boolean(section.subDescription);
+
+  // Measure the bottom-right sub-description box first so Column 3 reserves its exact height cleanly
+  let noteBoxH = 0;
+  let noteFontSize = 26;
+  let noteLineH = Math.round(noteFontSize * 1.32);
+  let noteLines: string[] = [];
+  const notePadX = 20;
+  const noteInnerW = colW - notePadX * 2;
+
+  if (hasSubDesc && section.subDescription) {
+    const maxBoxH = Math.round(lowerH * 0.44);
+    ctx.font = `italic 400 ${noteFontSize}px ${FONT_BODY}`;
+    noteLines = wrapText(ctx, section.subDescription, noteInnerW);
+    while (noteLines.length * noteLineH + 46 > maxBoxH && noteFontSize > 20) {
+      noteFontSize -= 1;
+      noteLineH = Math.round(noteFontSize * 1.32);
+      ctx.font = `italic 400 ${noteFontSize}px ${FONT_BODY}`;
+      noteLines = wrapText(ctx, section.subDescription, noteInnerW);
+    }
+    noteBoxH = Math.min(maxBoxH, noteLines.length * noteLineH + 46);
+  }
+
+  const col3ReservedBottom = hasSubDesc ? noteBoxH + bottomRightClear + 22 : bottomRightClear;
+  const colHeights = [lowerH, lowerH, Math.max(120, lowerH - col3ReservedBottom)];
+
+  // Auto-fit 3-column Italian dialogue (bigger crisp font up to 35px -> floor 23px so 100% fits!)
+  const exchanges = section.dialogue ?? [];
+  let chosen = layoutDialogueColumns(ctx, exchanges, innerW, colHeights, 35, colGap);
+  if (!chosen.fitsAll) {
+    for (let sz = 34; sz >= 23; sz--) {
+      const attempt = layoutDialogueColumns(ctx, exchanges, innerW, colHeights, sz, colGap);
+      chosen = attempt;
+      if (attempt.fitsAll) break;
+    }
+  }
+
+  // Crisp vertical hairline dividers between the 3 columns
+  for (let c = 1; c < colCount; c++) {
+    const divX = innerX + c * chosen.colW + (c - 0.5) * colGap;
+    drawHairline(ctx, divX, curY + 4, divX, curY + lowerH - 6, 1.4, 'rgba(26, 25, 23, 0.34)');
+  }
+
+  // Render all 3 dialogue columns & mask them cleanly
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  for (let c = 0; c < colCount; c++) {
+    const colLines = chosen.columns[c];
+    const colX = innerX + c * (chosen.colW + colGap);
+    let ly = curY;
+    for (let i = 0; i < colLines.length; i++) {
+      const ln = colLines[i];
+      ctx.font = ln.font;
+      ctx.fillStyle = ln.color;
+      ctx.fillText(ln.text, colX + ln.indent, ly);
+      mask.mark(colX + ln.indent, ly, chosen.colW - ln.indent, chosen.lineH);
+      ly += chosen.lineH + (i < colLines.length - 1 ? ln.gapAfter : 0);
+    }
+  }
+
+  // 5. RIGHT-END SUB-DESCRIPTION BOX (Anchored cleanly at the bottom of Column 3 above Panoramica!)
+  if (hasSubDesc && noteBoxH > 0) {
+    const noteX = innerX + (colCount - 1) * (chosen.colW + colGap);
+    const boxY = curY + lowerH - bottomRightClear - noteBoxH;
+
+    ctx.fillStyle = 'rgba(17, 17, 16, 0.05)';
+    ctx.fillRect(noteX, boxY, chosen.colW, noteBoxH);
+    ctx.fillStyle = INK_DARK;
+    ctx.fillRect(noteX, boxY, chosen.colW, 4.5);
+    ctx.fillRect(noteX, boxY + noteBoxH - 3.5, chosen.colW, 3.5);
+    ctx.fillRect(noteX, boxY, 4.5, noteBoxH);
+
+    ctx.fillStyle = INK_BODY;
+    ctx.font = `italic 400 ${noteFontSize}px ${FONT_BODY}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    let ny = boxY + 20;
+    for (const nLine of noteLines) {
+      if (ny + noteLineH > boxY + noteBoxH - 8) break;
+      ctx.fillText(nLine, noteX + notePadX, ny);
+      mask.mark(noteX + notePadX, ny, noteInnerW, noteLineH);
+      ny += noteLineH;
+    }
+  }
+}
+
+// ============================================================================
 // SECTION BLOCK RENDERER (STRICTLY INSIDE section.rect, CLASSROOM-READABLE)
 // ============================================================================
 
@@ -1608,6 +2071,13 @@ function drawNewspaperSection(
   ctx.fillStyle = INK_DARK;
   ctx.fillRect(rx, ry, rw, 6);
 
+  // Use dedicated Italian dialogue-interview layout for Section 4 (or any section with dialogue)
+  if (section.dialogue && section.dialogue.length > 0) {
+    drawDialogueInterviewSection(ctx, mask, section, rx, ry, rw, rh, pageW, pageH);
+    ctx.restore();
+    return;
+  }
+
   const isWide = rw > 1300;
   const isNarrow = rw < 780;
   const pad = isNarrow ? 24 : 28;
@@ -1622,26 +2092,29 @@ function drawNewspaperSection(
   const dotClearRight = dotX > rx + rw * 0.6 && dotY < ry + 200 ? 120 : 0;
   const headerMaxW = innerW - dotClearRight;
 
-  // Reserve ~92px bottom-right clearance so the floating "Next · 0X →" / "Overview ↺" button never overlaps copy
+  // Reserve ~92px bottom-right clearance so the floating "Avanti · 0X →" / "Panoramica ↺" button never overlaps copy
   const bottomRightClear = 92;
 
-  // 1. Bold inverted black kicker badge (UNMASKED)
-  const kickerFontSize = isWide ? 29 : isNarrow ? 26 : 27;
-  const kickerBarH = kickerFontSize + 15;
-  ctx.font = `700 ${kickerFontSize}px ${FONT_CONDENSED}`;
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  const kickerText = section.kicker.toUpperCase();
-  const kickerW = Math.min(headerMaxW, ctx.measureText(kickerText).width + 26);
-  ctx.fillStyle = INK_DARK;
-  ctx.fillRect(innerX, innerY, kickerW, kickerBarH);
-  ctx.fillStyle = PAPER_WHITE;
-  ctx.fillText(kickerText, innerX + 13, innerY + kickerBarH * 0.5 + 1);
+  let curY = innerY;
 
-  let curY = innerY + kickerBarH + 12;
+  // 1. Bold inverted black kicker badge (if present, UNMASKED)
+  if (section.kicker) {
+    const kickerFontSize = isWide ? 29 : isNarrow ? 26 : 27;
+    const kickerBarH = kickerFontSize + 15;
+    ctx.font = `700 ${kickerFontSize}px ${FONT_CONDENSED}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    const kickerText = section.kicker.toUpperCase();
+    const kickerW = Math.min(headerMaxW, ctx.measureText(kickerText).width + 26);
+    ctx.fillStyle = INK_DARK;
+    ctx.fillRect(innerX, curY, kickerW, kickerBarH);
+    ctx.fillStyle = PAPER_WHITE;
+    ctx.fillText(kickerText, innerX + 13, curY + kickerBarH * 0.5 + 1);
+    curY += kickerBarH + 12;
+  }
 
-  // 2. Massive bold Playfair Display 900 headline (62–78px depending on block width, UNMASKED)
-  let headSize = isWide ? 76 : isNarrow ? 62 : rw > 1050 ? 68 : 64;
+  // 2. Massive bold Playfair Display 900 headline (62–76px depending on block width, UNMASKED)
+  let headSize = isWide ? 74 : isNarrow ? 62 : rw > 1050 ? 68 : 64;
   const maxHeadLines = isWide ? 2 : 3;
   ctx.font = `900 ${headSize}px ${FONT_HEADLINE}`;
   let headLines = wrapText(ctx, section.headline, headerMaxW);
@@ -1663,18 +2136,20 @@ function drawNewspaperSection(
   drawHairline(ctx, innerX, curY, innerX + innerW, curY, 1.8, 'rgba(17, 17, 16, 0.65)');
   curY += 10;
 
-  // 3. Crisp italic Byline with thin hairline underline (MASKED)
-  const bylineSize = isNarrow ? 26 : 27;
-  ctx.font = `italic 400 ${bylineSize}px ${FONT_BODY}`;
-  ctx.fillStyle = INK_MUTED;
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'top';
-  ctx.fillText(section.byline, innerX, curY);
-  const bylineW = Math.min(innerW, ctx.measureText(section.byline).width + 10);
-  mask.mark(innerX, curY, bylineW, bylineSize + 8);
-  curY += bylineSize + 9;
-  drawHairline(ctx, innerX, curY, innerX + Math.min(innerW * 0.5, bylineW + 24), curY, 1.1, 'rgba(17, 17, 16, 0.35)');
-  curY += 12;
+  // 3. Crisp italic Byline with thin hairline underline (if present, MASKED)
+  if (section.byline) {
+    const bylineSize = isNarrow ? 26 : 27;
+    ctx.font = `italic 400 ${bylineSize}px ${FONT_BODY}`;
+    ctx.fillStyle = INK_MUTED;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText(section.byline, innerX, curY);
+    const bylineW = Math.min(innerW, ctx.measureText(section.byline).width + 10);
+    mask.mark(innerX, curY, bylineW, bylineSize + 8);
+    curY += bylineSize + 9;
+    drawHairline(ctx, innerX, curY, innerX + Math.min(innerW * 0.5, bylineW + 24), curY, 1.1, 'rgba(17, 17, 16, 0.35)');
+    curY += 12;
+  }
 
   const remainingH = innerY + innerH - curY;
 
@@ -1844,11 +2319,11 @@ function drawLeftSpreadMasthead(
     mx,
     46,
     mw,
-    'ESTABLISHED 1919  ·  SPECIAL HISTORICAL EDITION',
+    'ANNO XI  ·  EDIZIONE SPECIALE ILLUSTRATA · 1900',
     1.02,
   );
 
-  // 2. Grand "The Daily News" nameplate + flanking double-bordered Ear Boxes (y = 84..254)
+  // 2. Grand Italian masthead nameplate + flanking double-bordered Ear Boxes (y = 84..254)
   const earW = 296;
   const earH = 132;
   const earY = 100;
@@ -1859,9 +2334,9 @@ function drawLeftSpreadMasthead(
     earY,
     earW,
     earH,
-    'FINAL EDITION',
+    'EDIZIONE SPECIALE',
     edition.priceBox,
-    'BERLIN · LONDON',
+    'MILANO · PARIGI',
   );
   drawEarBox(
     ctx,
@@ -1869,9 +2344,9 @@ function drawLeftSpreadMasthead(
     earY,
     earW,
     earH,
-    'EST. 1919',
-    'VOL. CXIV',
-    'NO. 314 · ARCHIVE',
+    'FONDATO NEL 1889',
+    'ANNO XI',
+    'N. 142 · ARCHIVIO',
   );
 
   drawEngravedMasthead(
@@ -1897,16 +2372,16 @@ function drawLeftSpreadMasthead(
     y,
     mw,
     52,
-    'VOL. CXIV · NO. 314',
-    `${edition.dateLine}  ·  SPECIAL HISTORICAL BROADSHEET`,
-    'PAGE 1 · FINAL',
+    'ANNO XI · N. 142',
+    `${edition.dateLine}  ·  ESPOSIZIONE UNIVERSALE DI PARIGI`,
+    'PAGINA 1',
   );
   y += 52 + 8;
 
   // Thin-thick editorial rule below dateline ribbon
   y += drawDoubleRule(ctx, mx, y, mw, 2, 4.5, 4) + 24;
 
-  // 5. Commanding spread banner headline + italic deck (cleanly filling down to y = 744 above v = 0.23 -> 769px)
+  // 5. Commanding spread banner headline + italic deck
   ctx.fillStyle = INK_DARK;
   const bannerSize = drawFittedSingleLine(
     ctx,
@@ -1927,19 +2402,19 @@ function drawLeftSpreadMasthead(
   const sub = drawWrappedText(ctx, edition.bannerSubhead, mx + 24, y, mw - 48, 48, 2, 'center');
   y = Math.max(sub.endY + 20, 666);
 
-  // Compact archival edition dispatch guide strip right above bottom triple rule
+  // Compact Italian edition guide strip right above bottom triple rule
   drawHairline(ctx, mx, y, mx + mw, y, 1.3, 'rgba(17, 17, 16, 0.45)');
   ctx.fillStyle = INK_MUTED;
   ctx.font = `600 20px ${FONT_MONO}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(
-    '01 BORNHOLMER STRASSE  ✦  02 SCHABOWSKI PRESS CENTER  ✦  03 CHRONOLOGY 1961–1989  ✦  CONTINUED ON PAGE 2',
+    '01 ESPOSIZIONE 1900  ✦  02 LA BELLE ÉPOQUE  ✦  03 ART NOUVEAU  ✦  04 A COLLOQUIO CON ALPHONSE MUCHA',
     mx + mw * 0.5,
     (y + 722) * 0.5,
   );
 
-  // Final heavy triple divider rule anchored cleanly above Section 1 & 2 (v = 0.23 -> y = 769)
+  // Final heavy triple divider rule anchored cleanly above Section 1 (v = 0.23 -> y = 769)
   drawTripleRule(ctx, mx, 722, mw, 7, 2, 3, 4);
 }
 
@@ -1951,11 +2426,10 @@ function drawRightSpreadFolio(
   const mw = Math.round(PRINT_W * 0.92); // 1884px
   let y = 52;
 
-  // 1. Bold engraved "The Daily News" mini-masthead + center report title + reverse-black PAGE 2 badge
+  // 1. Bold engraved Italian mini-masthead + center report title + reverse-black PAGINA 2 badge
   drawEngravedMasthead(ctx, edition.masthead, mx, y - 4, 560, 68, 44, 'left', false);
 
-  // Center title flanked by diamonds
-  const centerLabel = 'SPECIAL REPORT · NOVEMBER 10, 1989';
+  const centerLabel = 'SPECIALE ESPOSIZIONE · 14 LUGLIO 1900';
   ctx.fillStyle = INK_DARK;
   ctx.font = `700 30px ${FONT_CONDENSED}`;
   ctx.textAlign = 'center';
@@ -1965,8 +2439,7 @@ function drawRightSpreadFolio(
   drawDiamond(ctx, mx + mw * 0.5 + 30 - cLabelW * 0.5 - 20, y + 34, 6, 4.5);
   drawDiamond(ctx, mx + mw * 0.5 + 30 + cLabelW * 0.5 + 20, y + 34, 6, 4.5);
 
-  // Reverse-black PAGE 2 folio badge
-  const badgeW = 190;
+  const badgeW = 210;
   const badgeH = 48;
   ctx.fillStyle = INK_DARK;
   ctx.fillRect(mx + mw - badgeW, y + 10, badgeW, badgeH);
@@ -1974,16 +2447,16 @@ function drawRightSpreadFolio(
   ctx.font = `600 26px ${FONT_MONO}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('PAGE 2', mx + mw - badgeW * 0.5, y + 35);
+  ctx.fillText('PAGINA 2', mx + mw - badgeW * 0.5, y + 35);
 
   y += 82;
   y += drawTripleRule(ctx, mx, y, mw, 7, 2, 3, 4) + 18;
 
-  // 2. Commanding right-page banner
+  // 2. Commanding right-page Italian banner
   ctx.fillStyle = INK_DARK;
   const bannerSz = drawFittedSingleLine(
     ctx,
-    'VOICES FROM THE BREACH · A CONTINENT REDRAWN',
+    'ARTE NUOVA E MODERNITÀ · CRONACHE DA PARIGI',
     mx,
     y,
     mw,
@@ -2000,7 +2473,7 @@ function drawRightSpreadFolio(
   ctx.fillStyle = INK_BODY;
   const deck = drawWrappedText(
     ctx,
-    'Eyewitness Dispatches from Kurfürstendamm, Diplomatic Cables Across Europe, and the Archival Sector Map of Berlin',
+    "Dai manifesti litografici che vestono i boulevard al colloquio esclusivo con Alphonse Mucha nel cuore dell'Esposizione",
     mx + 32,
     y,
     mw - 64,
@@ -2010,7 +2483,6 @@ function drawRightSpreadFolio(
   );
   y = deck.endY + 16;
 
-  // 4. Right-page dispatch guide strip + closing heavy triple rule cleanly above Section 4 (v = 0.15 -> y = 502)
   const guideRuleY = Math.min(408, Math.max(y, 386));
   drawHairline(ctx, mx, guideRuleY, mx + mw, guideRuleY, 1.3, 'rgba(17, 17, 16, 0.45)');
   ctx.fillStyle = INK_MUTED;
@@ -2018,7 +2490,7 @@ function drawRightSpreadFolio(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(
-    '04 EYEWITNESS KURFÜRSTENDAMM  ✦  05 GEOPOLITICS: THE NEW MAP  ✦  06 EDITORIAL & BERLIN CHECKPOINTS',
+    '03 IL MANIFESTO ILLUSTRATO  ✦  04 INTERVISTA ESCLUSIVA: ALPHONSE MUCHA E L’ESPOSIZIONE DEL 1900',
     mx + mw * 0.5,
     (guideRuleY + 456) * 0.5,
   );
@@ -2044,13 +2516,13 @@ function drawFrontCover(
   ctx.lineWidth = 2;
   ctx.strokeRect(52, 44, PRINT_W - 104, PRINT_H - 88);
 
-  // --- TOP 18%: GRAND "THE DAILY NEWS" MASTHEAD + EAR BOXES + REVERSE-BLACK DATELINE ---
+  // --- TOP 18%: GRAND ITALIAN MASTHEAD + EAR BOXES + REVERSE-BLACK DATELINE ---
   drawHeraldicCrestBar(
     ctx,
     mx,
     68,
     mw,
-    'ESTABLISHED 1919  ·  SPECIAL HISTORICAL BROADSHEET',
+    'FONDATO NEL 1889  ·  EDIZIONE SPECIALE ILLUSTRATA',
     1.08,
   );
 
@@ -2064,9 +2536,9 @@ function drawFrontCover(
     earY,
     earW,
     earH,
-    'FINAL EDITION',
+    'EDIZIONE SPECIALE',
     edition.priceBox,
-    'BERLIN · LONDON',
+    'MILANO · PARIGI',
   );
   drawEarBox(
     ctx,
@@ -2074,12 +2546,12 @@ function drawFrontCover(
     earY,
     earW,
     earH,
-    'EST. 1919',
-    'VOL. CXIV',
-    'NO. 314 · ARCHIVE',
+    'ESPOSIZIONE 1900',
+    'ANNO XI',
+    'N. 142 · ARCHIVIO',
   );
 
-  // Massive iconic engraved "The Daily News" nameplate
+  // Massive iconic engraved Italian nameplate
   drawEngravedMasthead(
     ctx,
     edition.masthead,
@@ -2093,25 +2565,23 @@ function drawFrontCover(
   );
 
   let y = 300;
-  // Heavy thick-thin-thick triple editorial rule (8px + 2px + 3px)
   y += drawTripleRule(ctx, mx, y, mw, 8, 2, 3, 4) + 10;
 
-  // Crisp reverse-black dateline ribbon bar
   drawDatelineRibbon(
     ctx,
     mx,
     y,
     mw,
     58,
-    'VOL. CXIV · NO. 314',
-    `${edition.dateLine}  ·  SPECIAL HISTORICAL BROADSHEET`,
-    'EXTRA EDITION',
+    'ANNO XI · N. 142',
+    `${edition.dateLine}  ·  ESPOSIZIONE UNIVERSALE DI PARIGI`,
+    'EDIZIONE SPECIALE',
   );
   y += 58 + 8;
 
   y += drawDoubleRule(ctx, mx, y, mw, 2, 5, 4) + 22;
 
-  // --- GIANT EXTRA-BOLD FRONT BANNER HEADLINE ("THE WALL FALLS") ---
+  // --- GIANT EXTRA-BOLD FRONT BANNER HEADLINE ("PARIGI 1900") ---
   ctx.fillStyle = INK_DARK;
   const hSize = drawFittedSingleLine(
     ctx,
@@ -2127,12 +2597,10 @@ function drawFrontCover(
   );
   y += hSize + 14;
 
-  // Crisp heavy horizontal rule
   ctx.fillStyle = INK_DARK;
   ctx.fillRect(mx, y, mw, 6);
   y += 18;
 
-  // Bold reverse-black subhead bar
   const subBarH = 74;
   ctx.fillStyle = INK_DARK;
   ctx.fillRect(mx, y, mw, subBarH);
@@ -2150,18 +2618,16 @@ function drawFrontCover(
   );
   y += subBarH + 18;
 
-  // Bold italic deck
   ctx.fillStyle = INK_BODY;
   ctx.font = `italic 700 35px ${FONT_HEADLINE}`;
   const deck = drawWrappedText(ctx, edition.frontCoverDeck, mx + 24, y, mw - 48, 44, 2, 'center');
   y = deck.endY + 22;
 
-  // --- DRAMATIC DOUBLE-FRAMED HALFTONE CENTERPIECE PHOTOGRAPH ---
+  // --- DRAMATIC DOUBLE-FRAMED HALFTONE CENTERPIECE (ART NOUVEAU / PARIGI 1900) ---
   const heroH = 928;
-  drawIllustration(ctx, 'wall-silhouettes', mx, y, mw, heroH, 7, 5, 11);
+  drawIllustration(ctx, 'art-nouveau-mucha', mx, y, mw, heroH, 7, 5, 11);
   y += heroH + 12;
 
-  // Bold caption bar beneath centerpiece photo
   const capBarH = 66;
   ctx.fillStyle = 'rgba(17, 17, 16, 0.055)';
   ctx.fillRect(mx, y, mw, capBarH);
@@ -2171,14 +2637,14 @@ function drawFrontCover(
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
   ctx.font = `700 24px ${FONT_CONDENSED}`;
-  const capPrefix = 'BERLIN, NOV. 9, 1989 — ';
+  const capPrefix = 'PARIGI, 1900 — ';
   ctx.fillText(capPrefix, mx + 20, y + capBarH * 0.5 + 1);
   const capPrefixW = ctx.measureText(capPrefix).width;
 
   ctx.fillStyle = INK_BODY;
   ctx.font = `italic 400 26px ${FONT_BODY}`;
   ctx.fillText(
-    'Citizens climb the concrete parapet before Brandenburg Gate under searchlights as crossing barriers swing open.',
+    "Nel cuore dell'Esposizione Universale, i manifesti di Art Nouveau vestono i boulevard parigini di nuova armonia.",
     mx + 20 + capPrefixW,
     y + capBarH * 0.5 + 1,
   );
@@ -2186,25 +2652,23 @@ function drawFrontCover(
 
   y += drawTripleRule(ctx, mx, y, mw, 6, 2, 3, 4) + 24;
 
-  // --- LOWER FRONT-PAGE BROADSHEET LAYOUT (2-COL LEAD STORY + BOXED INDEX COLUMN) ---
-  const bottomLimit = PRINT_H - 134; // 3210px — zero blank vertical gaps!
+  // --- LOWER FRONT-PAGE BROADSHEET LAYOUT (2-COL LEAD + BOXED INDEX COLUMN) ---
+  const bottomLimit = PRINT_H - 134;
   const lowerH = bottomLimit - y;
   const splitGap = 36;
-  const leadW = Math.round(mw * 0.625); // 1160px
+  const leadW = Math.round(mw * 0.625);
   const indexX = mx + leadW + splitGap;
-  const indexW = mw - leadW - splitGap; // 660px
+  const indexW = mw - leadW - splitGap;
 
-  // Vertical heavy column rule between Lead Story & Inside Index
   drawHairline(ctx, mx + leadW + splitGap * 0.5, y, mx + leadW + splitGap * 0.5, bottomLimit, 2.2, INK_DARK);
 
-  // LEFT 62.5%: BOLD 2-COLUMN LEAD STORY
+  // LEFT 62.5%: BOLD 2-COLUMN FRONT FEATURE PREVIEW
   const leadSec = edition.sections[0];
-  const secondSec = edition.sections[1];
+  const secondSec = edition.sections[1] ?? leadSec;
   let ly = y;
 
-  // Inverted black kicker badge
   ctx.font = `700 26px ${FONT_CONDENSED}`;
-  const leadKicker = `SPECIAL FRONT-PAGE DISPATCH  ·  ${leadSec.kicker}`;
+  const leadKicker = 'CORRISPONDENZA SPECIALE  ·  PARIGI 1900';
   const lkW = ctx.measureText(leadKicker).width + 26;
   ctx.fillStyle = INK_DARK;
   ctx.fillRect(mx, ly, lkW, 40);
@@ -2214,10 +2678,9 @@ function drawFrontCover(
   ctx.fillText(leadKicker, mx + 13, ly + 21);
   ly += 52;
 
-  // Bold Playfair Display 900 lead sub-headline
   ctx.fillStyle = INK_DARK;
-  ctx.font = `900 60px ${FONT_HEADLINE}`;
-  const leadHeadRes = drawWrappedText(ctx, leadSec.headline, mx, ly, leadW, 64, 2);
+  ctx.font = `900 58px ${FONT_HEADLINE}`;
+  const leadHeadRes = drawWrappedText(ctx, leadSec.headline, mx, ly, leadW, 62, 2);
   ly = leadHeadRes.endY + 12;
 
   drawHairline(ctx, mx, ly, mx + leadW, ly, 2, INK_DARK);
@@ -2227,10 +2690,9 @@ function drawFrontCover(
   ctx.font = `italic 400 28px ${FONT_BODY}`;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
-  ctx.fillText(leadSec.byline, mx, ly);
+  ctx.fillText(leadSec.byline ?? 'Dal nostro inviato speciale · Parigi', mx, ly);
   ly += 42;
 
-  // 2-column rich body copy with monumental 3-line drop cap & pull-quote box
   const frontLeadParas = [
     ...leadSec.paragraphs,
     secondSec.lead,
@@ -2248,7 +2710,7 @@ function drawFrontCover(
     2,
     35,
     {
-      minFontSize: 33,
+      minFontSize: 32,
       pullQuote: leadSec.pullQuote,
       dropCapLines: 3,
       colGap: 34,
@@ -2256,18 +2718,16 @@ function drawFrontCover(
     },
   );
 
-  // RIGHT 35.5%: HEAVY-RULED "INSIDE TODAY'S EDITION" INDEX & HIGHLIGHTS COLUMN
+  // RIGHT 35.5%: HEAVY-RULED "IN QUESTA EDIZIONE" INDEX COLUMN (ALL 4 SECTIONS)
   ctx.save();
   ctx.fillStyle = 'rgba(17, 17, 16, 0.025)';
   ctx.fillRect(indexX, y, indexW, lowerH);
-  // Heavy 4.5px outer black border + 1.5px inner hairline
   ctx.strokeStyle = INK_DARK;
   ctx.lineWidth = 4.5;
   ctx.strokeRect(indexX + 2.25, y + 2.25, indexW - 4.5, lowerH - 4.5);
   ctx.lineWidth = 1.4;
   ctx.strokeRect(indexX + 9, y + 9, indexW - 18, lowerH - 18);
 
-  // Reverse-black header bar
   const idxHeaderH = 62;
   ctx.fillStyle = INK_DARK;
   ctx.fillRect(indexX + 9, y + 9, indexW - 18, idxHeaderH);
@@ -2275,54 +2735,50 @@ function drawFrontCover(
   ctx.font = `700 32px ${FONT_CONDENSED}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText("INSIDE TODAY'S EDITION", indexX + indexW * 0.5, y + 9 + idxHeaderH * 0.5 + 1);
+  ctx.fillText('IN QUESTA EDIZIONE', indexX + indexW * 0.5, y + 9 + idxHeaderH * 0.5 + 1);
 
-  // All 6 story numbered teaser items
   const ixPad = 26;
   const itemX = indexX + ixPad;
   const itemW = indexW - ixPad * 2;
-  const quoteReserveH = 216;
-  const listTop = y + 9 + idxHeaderH + 18;
-  const listAvailH = lowerH - (idxHeaderH + 28) - quoteReserveH;
-  const slotH = listAvailH / edition.sections.length;
+  const quoteReserveH = 226;
+  const listTop = y + 9 + idxHeaderH + 22;
+  const listAvailH = lowerH - (idxHeaderH + 34) - quoteReserveH;
+  const slotH = listAvailH / Math.max(1, edition.sections.length);
 
   edition.sections.forEach((sec, i) => {
     const sy = listTop + i * slotH;
 
-    // Bold black number badge (01..06)
-    const numW = 46;
-    const numH = 34;
+    const numW = 48;
+    const numH = 36;
     ctx.fillStyle = INK_DARK;
     ctx.fillRect(itemX, sy, numW, numH);
     ctx.fillStyle = PAPER_WHITE;
-    ctx.font = `700 23px ${FONT_CONDENSED}`;
+    ctx.font = `700 24px ${FONT_CONDENSED}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(`0${sec.order}`, itemX + numW * 0.5, sy + numH * 0.5 + 1);
 
-    // Kicker + page indicator beside badge
     ctx.fillStyle = INK_MUTED;
-    ctx.font = `700 20px ${FONT_CONDENSED}`;
+    ctx.font = `700 21px ${FONT_CONDENSED}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    const pgLabel = sec.page === 'left' ? 'P. 1' : 'P. 2';
-    ctx.fillText(`${sec.kicker} · ${pgLabel}`, itemX + numW + 12, sy + numH * 0.5 + 1);
+    const pgLabel = sec.page === 'left' ? 'PAG. 1' : 'PAG. 2';
+    const secTag = sec.kicker ? `${sec.kicker} · ${pgLabel}` : `INTERVISTA ESCLUSIVA · ${pgLabel}`;
+    ctx.fillText(secTag, itemX + numW + 12, sy + numH * 0.5 + 1);
 
-    // Bold story headline
     ctx.fillStyle = INK_DARK;
-    ctx.font = `900 27px ${FONT_HEADLINE}`;
-    const hRes = drawWrappedText(ctx, sec.headline, itemX, sy + numH + 6, itemW, 31, 2);
+    ctx.font = `900 30px ${FONT_HEADLINE}`;
+    const hRes = drawWrappedText(ctx, sec.headline, itemX, sy + numH + 8, itemW, 34, 2);
 
-    // Crisp 1-line summary teaser
-    if (hRes.endY + 26 < sy + slotH - 6) {
+    const previewText = sec.subtitle || sec.lead;
+    if (previewText && hRes.endY + 28 < sy + slotH - 10) {
       ctx.fillStyle = INK_BODY;
-      ctx.font = `400 22px ${FONT_BODY}`;
-      drawWrappedText(ctx, sec.lead, itemX, hRes.endY + 4, itemW, 25, 1);
+      ctx.font = `400 23px ${FONT_BODY}`;
+      drawWrappedText(ctx, previewText, itemX, hRes.endY + 6, itemW, 27, 2);
     }
 
-    // Hairline divider between index entries
     if (i < edition.sections.length - 1) {
-      drawHairline(ctx, itemX, sy + slotH - 7, itemX + itemW, sy + slotH - 7, 1.1, 'rgba(17,17,16,0.32)');
+      drawHairline(ctx, itemX, sy + slotH - 8, itemX + itemW, sy + slotH - 8, 1.1, 'rgba(17,17,16,0.32)');
     }
   });
 
@@ -2337,16 +2793,15 @@ function drawFrontCover(
   ctx.fillRect(itemX, qBoxTop + qBoxH - 4, itemW, 4);
 
   ctx.fillStyle = INK_DARK;
-  ctx.font = `italic 700 31px ${FONT_HEADLINE}`;
+  ctx.font = `italic 700 30px ${FONT_HEADLINE}`;
   const coverQuote =
-    edition.sections[5].pullQuote ??
-    '"Keep this paper; tomorrow will ask how the world changed overnight."';
-  const cqRes = drawWrappedText(ctx, coverQuote, itemX + 16, qBoxTop + 22, itemW - 32, 38, 3, 'center');
+    "«L'arte e l'industria finalmente dialogano per rendere più bello il mondo moderno.»";
+  const cqRes = drawWrappedText(ctx, coverQuote, itemX + 16, qBoxTop + 22, itemW - 32, 37, 3, 'center');
   ctx.fillStyle = INK_MUTED;
   ctx.font = `600 18px ${FONT_MONO}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
-  ctx.fillText('— THE DAILY NEWS EDITORIAL BOARD', itemX + itemW * 0.5, cqRes.endY + 14);
+  ctx.fillText('— ALPHONSE MUCHA · PARIGI 1900', itemX + itemW * 0.5, cqRes.endY + 14);
   ctx.restore();
 
   // --- BOTTOM FOLIO RULE ---
@@ -2356,7 +2811,7 @@ function drawFrontCover(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
   ctx.fillText(
-    `${edition.masthead.toUpperCase()}  ·  ${edition.dateLine}  ·  ${edition.editionLine}  ·  OPEN EDITION TO READ ALL SIX DISPATCHES`,
+    `${edition.masthead.toUpperCase()}  ·  ${edition.dateLine}  ·  ${edition.editionLine}  ·  APRI IL GIORNALE PER LEGGERE LE QUATTRO SEZIONI`,
     mx + mw * 0.5,
     PRINT_H - 92,
   );
@@ -2376,13 +2831,13 @@ function drawBackCover(
   const mw = PRINT_W - mx * 2;
   let y = 70;
 
-  // Engraved "The Daily News" running folio header
+  // Engraved Italian running folio header
   drawEngravedMasthead(ctx, edition.masthead, mx, y - 4, 620, 68, 44, 'left', false);
   ctx.fillStyle = INK_DARK;
   ctx.font = `600 24px ${FONT_MONO}`;
   ctx.textAlign = 'right';
   ctx.textBaseline = 'top';
-  ctx.fillText('ARCHIVAL INDEX · BACK PAGE', mx + mw, y + 22);
+  ctx.fillText('INDICE ARCHIVIO · ULTIMA PAGINA', mx + mw, y + 22);
 
   y += 80;
   y += drawTripleRule(ctx, mx, y, mw, 7, 2, 3, 4) + 24;
@@ -2391,7 +2846,7 @@ function drawBackCover(
   ctx.fillStyle = INK_DARK;
   const bSize = drawFittedSingleLine(
     ctx,
-    'THE DAILY NEWS ARCHIVE · PRESS DISPATCHES & SECTOR INDEX',
+    'ARCHIVIO STORICO 1900 · CORRISPONDENZE E INDICE DELLE SEZIONI',
     mx,
     y,
     mw,
@@ -2405,7 +2860,7 @@ function drawBackCover(
   drawHairline(ctx, mx, y, mx + mw, y, 2.5, INK_DARK);
   y += 28;
 
-  // Upper half: Left archive index box + Right Europe map plate
+  // Upper half: Left archive index box + Right Art Nouveau plate
   const leftW = Math.round(mw * 0.44);
   const rightX = mx + leftW + 40;
   const rightW = mw - leftW - 40;
@@ -2420,28 +2875,28 @@ function drawBackCover(
   ctx.font = `700 28px ${FONT_CONDENSED}`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('EDITION DIRECTORY · NOV. 10, 1989', mx + leftW * 0.5, y + 28);
+  ctx.fillText('INDICE EDIZIONE · 14 LUGLIO 1900', mx + leftW * 0.5, y + 28);
 
-  let iy = y + 80;
+  let iy = y + 86;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
   for (const sec of edition.sections) {
     ctx.fillStyle = INK_DARK;
-    ctx.font = `700 23px ${FONT_CONDENSED}`;
-    ctx.fillText(`0${sec.order} · ${sec.kicker}`, mx + 26, iy);
-    iy += 32;
-    ctx.font = `900 28px ${FONT_HEADLINE}`;
-    const res = drawWrappedText(ctx, sec.headline, mx + 26, iy, leftW - 52, 33, 2);
-    iy = res.endY + 24;
-    drawHairline(ctx, mx + 26, iy - 10, mx + leftW - 26, iy - 10, 1.2);
+    ctx.font = `700 24px ${FONT_CONDENSED}`;
+    ctx.fillText(`0${sec.order} · ${sec.kicker ?? 'INTERVISTA ESCLUSIVA'}`, mx + 26, iy);
+    iy += 34;
+    ctx.font = `900 31px ${FONT_HEADLINE}`;
+    const res = drawWrappedText(ctx, sec.headline, mx + 26, iy, leftW - 52, 37, 3);
+    iy = res.endY + 32;
+    drawHairline(ctx, mx + 26, iy - 14, mx + leftW - 26, iy - 14, 1.2);
   }
 
-  drawIllustration(ctx, 'europe-map', rightX, y, rightW, topBlockH - 58, 6, 4.5, 9);
+  drawIllustration(ctx, 'art-nouveau-mucha', rightX, y, rightW, topBlockH - 58, 6, 4.5, 9);
   ctx.fillStyle = INK_MUTED;
   ctx.font = `italic 400 24px ${FONT_BODY}`;
   ctx.textAlign = 'left';
   ctx.fillText(
-    'Archival reference map: Central European border corridors opened across autumn 1989.',
+    "Tavola dimostrativa: motivi floreali e medaglione dell'Art Nouveau parigina, 1900.",
     rightX,
     y + topBlockH - 42,
   );
@@ -2449,7 +2904,7 @@ function drawBackCover(
   y += topBlockH + 40;
   y += drawTripleRule(ctx, mx, y, mw, 6, 2, 3, 4) + 34;
 
-  // Lower half: 4 crisp vintage wire bulletin columns
+  // Lower half: 4 crisp Italian 1900 press bulletin columns
   const cols = 4;
   const cGap = 30;
   const cw = (mw - cGap * (cols - 1)) / cols;
@@ -2457,20 +2912,20 @@ function drawBackCover(
 
   const bulletins = [
     {
-      title: 'WIRE BULLETIN · 18:53',
-      body: 'International Press Center, Mohrenstraße: Spokesman announces immediate exit travel permissions for all citizens of the German Democratic Republic.',
+      title: 'BOLLETTINO · PARIGI',
+      body: "Esposizione Universale: grande affluenza lungo la Senna per le visite serali al Palazzo dell'Elettricità e ai padiglioni internazionali.",
     },
     {
-      title: 'TRANSIT NOTICE · BERLIN',
-      body: 'U-Bahn and S-Bahn interchanges across divided stations preparing emergency restoration schedules. Extra night buses operating on Kurfürstendamm.',
+      title: 'CRONACA TEATRALE',
+      body: 'Nuove repliche al Théâtre de la Renaissance con i celebri manifesti, le scene e i gioielli ideati dal maestro boemo Alphonse Mucha.',
     },
     {
-      title: 'ARCHIVE PRESERVATION',
-      body: 'This commemorative broadsheet is printed on archival newsprint stock. Readers are advised to store unfolded in dry archival sleeves for historical reference.',
+      title: 'ARCHIVIO STORICO',
+      body: 'Edizione commemorativa stampata su carta da giornale d’archivio per la presentazione scolastica dedicata alla Belle Époque e al 1900.',
     },
     {
-      title: 'PRESS COLOPHON',
-      body: `Set in metal & phototype composition. Published simultaneously by ${edition.masthead} in Berlin and London. All dispatches filed November 9–10, 1989.`,
+      title: 'COLOPHON DI STAMPA',
+      body: `Composizione tipografica classica. Pubblicato da ${edition.masthead} in edizione speciale illustrata tra Milano e Parigi, luglio 1900.`,
     },
   ];
 
@@ -2497,14 +2952,14 @@ function drawBackCover(
     ctx.strokeRect(bx + 4, boxY, cw - 8, 224);
     ctx.lineWidth = 1.2;
     ctx.strokeRect(bx + 10, boxY + 6, cw - 20, 212);
-    ctx.font = `700 27px ${FONT_CONDENSED}`;
+    ctx.font = `700 26px ${FONT_CONDENSED}`;
     ctx.textAlign = 'center';
     ctx.fillStyle = INK_DARK;
-    ctx.fillText('EXTRA EDITION', bx + cw * 0.5, boxY + 42);
+    ctx.fillText('EDIZIONE SPECIALE', bx + cw * 0.5, boxY + 42);
     ctx.font = `italic 400 24px ${FONT_BODY}`;
     drawWrappedText(
       ctx,
-      'Keep this historic issue for future generations.',
+      'Conservare questa edizione speciale dedicata al 1900.',
       bx + 20,
       boxY + 90,
       cw - 40,
@@ -2521,7 +2976,7 @@ function drawBackCover(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
   ctx.fillText(
-    `${edition.masthead.toUpperCase()}  ·  PRINTED BY ROTARY OFFSET  ·  ${edition.editionLine}  ·  ${edition.dateLine}`,
+    `${edition.masthead.toUpperCase()}  ·  STAMPA ROTATIVA ILLUSTRATA  ·  ${edition.editionLine}  ·  ${edition.dateLine}`,
     mx + mw * 0.5,
     PRINT_H - 108,
   );
@@ -2533,7 +2988,12 @@ function drawSweepPage(
   variantIndex: number,
 ): void {
   const spine: SpineEdge = variantIndex % 2 === 0 ? 'left' : 'right';
-  paintAgedNewsprintBackground(ctx, SWEEP_W, SWEEP_H, spine, 198930 + variantIndex * 17);
+  paintAgedNewsprintBackground(ctx, SWEEP_W, SWEEP_H, spine, 190030 + variantIndex * 17);
+
+  const s0 = edition.sections[0];
+  const s1 = edition.sections[1] ?? s0;
+  const s2 = edition.sections[2] ?? s0;
+  const s3 = edition.sections[3] ?? s0;
 
   const configs: Array<{
     folio: string;
@@ -2546,44 +3006,44 @@ function drawSweepPage(
     quote: string;
   }> = [
     {
-      folio: 'AUGUST 1961 · SECTOR ARCHIVE',
-      kicker: 'HISTORICAL BACKGROUND · SECTOR DIVIDE',
-      headline: 'BARBED WIRE SPLITS BERLIN OVERNIGHT',
-      subhead: 'Streets, Rail Lines, and Families Sealed Behind Concrete and Watchtowers',
-      illus: 'checkpoint-map',
-      bodyA: edition.sections[2].lead,
-      bodyB: edition.sections[2].paragraphs[0],
-      quote: '"A city halved in concrete waits twenty-eight winters for dawn."',
-    },
-    {
-      folio: 'OCTOBER 1989 · LEIPZIG',
-      kicker: 'AUTUMN OF DEFIANCE · MONDAY VIGILS',
-      headline: 'SEVENTY THOUSAND VOICES IN CANDLELIGHT',
-      subhead: 'Peaceful Monday Marches Echo "Wir Sind Das Volk" Across Saxony',
+      folio: 'PARIGI · LUGLIO 1900',
+      kicker: 'ESPOSIZIONE UNIVERSALE · LA SENNA',
+      headline: 'LA CITTÀ DELLA LUCE ACCOGLIE IL NOVECENTO',
+      subhead: 'Padiglioni monumentali, invenzioni elettriche e visitatori da tutta Europa',
       illus: 'crowd-celebration',
-      bodyA: edition.sections[2].paragraphs[1],
-      bodyB: edition.sections[3].lead,
-      quote: '"We are the people — no tanks can silence a city of candles."',
+      bodyA: s0.lead,
+      bodyB: s0.paragraphs[0] ?? s0.lead,
+      quote: '«Il nuovo secolo si apre sotto il segno della luce e dell’ingegno.»',
     },
     {
-      folio: '18:53 CET · PRESS CENTER',
-      kicker: 'PRESS CENTER FLASH · MOHRENSTRASSE',
-      headline: 'EFFECTIVE IMMEDIATELY, WITHOUT DELAY',
-      subhead: 'Seven Improvised Words on Live Television Ignite a Historic Night',
+      folio: 'ARTE E COSTUME · 1900',
+      kicker: 'STILE NUOVO · MANIFESTI LITOGRAFICI',
+      headline: "L'ART NOUVEAU TRASFORMA I BOULEVARD",
+      subhead: 'Linee sinuose, motivi naturali e colore vestono le strade parigine',
+      illus: 'art-nouveau-mucha',
+      bodyA: s2.lead,
+      bodyB: s2.paragraphs[0] ?? s2.lead,
+      quote: '«La bellezza esce dai musei per vivere tra la gente.»',
+    },
+    {
+      folio: 'CRONACA CULTURALE · 1894–1900',
+      kicker: 'TEATRO E FOTOGRAFIA · PARIGI',
+      headline: 'DA GISMONDA AI GIOIELLI DI FOUQUET',
+      subhead: 'Il sodalizio artistico con Sarah Bernhardt conquista la capitale',
       illus: 'press-camera',
-      bodyA: edition.sections[1].lead,
-      bodyB: edition.sections[1].paragraphs[0],
-      quote: '"Sofort, unverzüglich — immediately, without delay."',
+      bodyA: s3.subtitle ?? s1.lead,
+      bodyB: s3.dialogue?.[0]?.answer ?? s1.paragraphs[0] ?? '',
+      quote: '«Elevare un oggetto comune attraverso l’armonia e la grazia.»',
     },
     {
-      folio: 'EUROPE 1989 · GEOPOLITICS',
-      kicker: 'CONTINENTAL SHIFT · BALTIC TO ADRIATIC',
-      headline: 'THE IRON CURTAIN DISSOLVES IN INK',
-      subhead: 'From Warsaw to Prague and Budapest, Postwar Borders Give Way',
-      illus: 'europe-map',
-      bodyA: edition.sections[4].lead,
-      bodyB: edition.sections[4].paragraphs[0],
-      quote: '"History rewritten not by force of arms, but by civic courage."',
+      folio: 'BELLE ÉPOQUE · CRONOLOGIA',
+      kicker: 'PROGRESSO E MODERNITÀ · FINE OTTOCENTO',
+      headline: 'ARTE E INDUSTRIA DIALOGANO NEL MONDO MODERNO',
+      subhead: 'Dalla Torre Eiffel del 1889 al grande trionfo parigino del 1900',
+      illus: 'timeline-strip',
+      bodyA: s1.lead,
+      bodyB: s1.paragraphs[0] ?? s1.lead,
+      quote: '«Parigi oggi brilla di luce elettrica e di idee nuove.»',
     },
   ];
 
@@ -2592,7 +3052,6 @@ function drawSweepPage(
   const mw = SWEEP_W - mx * 2;
   let y = 38;
 
-  // Bold "The Daily News" running header + reverse-black folio tag
   drawEngravedMasthead(ctx, edition.masthead, mx, y - 2, 390, 42, 28, 'left', false);
 
   ctx.font = `600 14px ${FONT_MONO}`;
@@ -2607,7 +3066,6 @@ function drawSweepPage(
   y += 50;
   y += drawTripleRule(ctx, mx, y, mw, 5, 1.5, 2.5, 3) + 14;
 
-  // Bold inverted kicker badge
   ctx.font = `700 16px ${FONT_CONDENSED}`;
   const kw = ctx.measureText(cfg.kicker).width + 20;
   ctx.fillStyle = INK_DARK;
@@ -2618,7 +3076,6 @@ function drawSweepPage(
   ctx.fillText(cfg.kicker, mx + 10, y + 15);
   y += 38;
 
-  // Heavy bold headline
   ctx.fillStyle = INK_DARK;
   const hSize = drawFittedSingleLine(
     ctx,
@@ -2641,17 +3098,15 @@ function drawSweepPage(
   drawHairline(ctx, mx, y, mx + mw, y, 2.2, INK_DARK);
   y += 18;
 
-  // Double-framed high-contrast halftone plate
   const plateH = 520;
   drawIllustration(ctx, cfg.illus, mx, y, mw, plateH, 5, 3.5, 6);
   y += plateH + 22;
 
-  // Crisp 2-column broadsheet copy matching the open spread density
   drawBodyColumns(
     ctx,
     null,
     cfg.bodyA,
-    [cfg.bodyB, edition.sections[0].paragraphs[0], edition.sections[5].paragraphs[0]],
+    [cfg.bodyB, s0.paragraphs[0] ?? '', s2.paragraphs[0] ?? ''],
     mx,
     y,
     mw,
@@ -2667,7 +3122,6 @@ function drawSweepPage(
     },
   );
 
-  // Bottom folio rule
   drawDoubleRule(ctx, mx, SWEEP_H - 52, mw, 3, 1.5, 3);
 }
 
