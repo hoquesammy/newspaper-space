@@ -575,7 +575,9 @@ void main() {
 
   vec3 basePaper = texture2D(uBasePaperMap, vUv).rgb;
   vec3 sharpPrint = texture2D(uPrintMap, vUv).rgb;
-  float bodyMask = texture2D(uBodyMaskMap, vUv).r;
+  vec4 maskSample = texture2D(uBodyMaskMap, vUv);
+  float bodyMask = maskSample.r;
+  float colorPlateMask = smoothstep(0.25, 0.75, maskSample.g);
 
   // --- 1. Magic Sequential Ink Reveal & Per-Section Lookup ---
   float grain = paperGrainFbm(docUv * 24.0 + vec2(uPageSide * 3.7, 1.2));
@@ -793,12 +795,20 @@ void main() {
     sweepShadowMask = 1.0 - band * uSweepShadow.y * 0.48;
   }
 
-  vec3 lighting =
+  vec3 warmLighting =
     lamp1Tint * (diff1 * 1.48 * poolFalloff * sweepShadowMask) +
     lamp2Tint * (diff2 * 1.38 * poolFalloff * sweepShadowMask) +
     hemiLight;
 
-  vec3 specContrib = (lamp1Tint * spec1 + lamp2Tint * spec2) * sweepShadowMask;
+  // Preserve faithful lithograph colors inside color plates (green mask channel) with
+  // only a very slight warm amber touch (~16%) from the overhead brown/yellow lamps.
+  float warmLuma = dot(warmLighting, vec3(0.299, 0.587, 0.114));
+  vec3 neutralLighting = vec3(warmLuma) * vec3(1.02, 1.00, 0.97);
+  vec3 lighting = mix(warmLighting, mix(neutralLighting, warmLighting, 0.16), colorPlateMask);
+
+  vec3 rawSpec = (lamp1Tint * spec1 + lamp2Tint * spec2) * sweepShadowMask;
+  float specLuma = dot(rawSpec, vec3(0.299, 0.587, 0.114));
+  vec3 specContrib = mix(rawSpec, vec3(specLuma) * 0.45, colorPlateMask);
 
   // Delicate warm golden specular light sheen sweeping across headlines/illustrations
   // when settled or when a section is focused
@@ -825,7 +835,11 @@ void main() {
   // Add subtle warm-gold corner-bracket frame glow over the active section
   litColor += vec3(1.0, 0.74, 0.28) * (cornerBracketGlow * 0.42);
 
-  vec3 finalColor = applyCinematicGrade(litColor);
+  vec3 gradedWarm = applyCinematicGrade(litColor);
+  // Gentle true-color filmic grade for color lithograph plates so pastels & blues stay authentic
+  float plateLuma = dot(litColor, vec3(0.2126, 0.7152, 0.0722));
+  vec3 plateGraded = pow(max(mix(vec3(plateLuma), litColor, 1.08), vec3(0.0)), vec3(1.04));
+  vec3 finalColor = mix(gradedWarm, plateGraded, colorPlateMask);
 
   gl_FragColor = vec4(finalColor, 1.0);
 

@@ -15,58 +15,201 @@ export const NEWSPAPER_EDITION: NewspaperEdition = {
     'Corrispondenze speciali dalla Senna, il trionfo della luce elettrica e il colloquio esclusivo con Alphonse Mucha',
   sections: [
     {
-      id: 'esposizione-universale-1900',
+      id: 'metropoli-nuovo-secolo',
       order: 1,
       page: 'left',
-      kicker: 'SEZIONE 01 · IN ATTESA DI CONTENUTO',
-      headline: "L'ESPOSIZIONE UNIVERSALE INAUGURA IL NUOVO SECOLO",
-      byline: 'Dal nostro inviato speciale · Parigi',
-      lead: "Con oltre cinquanta milioni di visitatori attesi lungo la Senna, l'Esposizione Universale del 1900 celebra l'incontro tra scienza, architettura e arti decorative.",
+      kicker: 'CORRIERE PARIGINO — ANNO 1900',
+      headline: 'LA METROPOLI DEL NUOVO SECOLO: PARIGI RINNOVA LO SPAZIO E IL TEMPO',
+      byline: 'Dal nostro inviato',
+      lead: 'Dai viali alberati al metrò sotterraneo: il nuovo volto della Città Luce. A Parigi, in questo memorabile 1900, non ci si limita a costruire: si muta profondamente il modo stesso in cui la vita viene vissuta.',
       paragraphs: [
-        "Dal Palazzo dell'Elettricità al monumentale Pont Alexandre III, ogni padiglione racconta la fiducia in un futuro di progresso e armonia tra le nazioni europee.",
-        'Questa prima sezione è predisposta come testo dimostrativo italiano: verrà sostituita con il contenuto definitivo della prima parte della presentazione.',
+        "I Grands Boulevards, ampi viali alberati e monumentali nati dalle grandi opere urbanistiche del secolo scorso tra il centro e il nord della capitale, sono oggi il cuore pulsante della metropoli. Lungo questi corsi s'incrociano folla elegante, carrozze e caffè, osservati con pacata curiosità dal flâneur.",
+        "Così, tra nuovi trasporti, bagliori elettrici e strade mai così brulicanti, Parigi non è più soltanto una nobile cornice d'eleganza: è una grande metropoli moderna in cui spazio, tempo e abitudini quotidiane si vanno riorganizzando.",
       ],
-      pullQuote: '«Il nuovo secolo si apre sotto il segno della luce e dell’ingegno umano.»',
-      caption: 'Illustrazione dimostrativa — Padiglioni e luci lungo i boulevard del 1900.',
-      illustrationType: 'crowd-celebration',
-      rect: { u: 0.04, v: 0.23, w: 0.92, h: 0.35 },
+      splitParts: [
+        {
+          images: [
+            {
+              url: '/images/section-1/01-grands-boulevards.jpg',
+              caption: 'I Grands Boulevards',
+            },
+            {
+              url: '/images/section-1/02-galerie-vivienne.jpg',
+              caption: 'Galerie Vivienne',
+            },
+          ],
+          blocks: [
+            {
+              heading: 'Dai viali alberati al metrò sotterraneo: il nuovo volto della Città Luce.',
+              text: 'A Parigi, in questo memorabile 1900, non ci si limita a costruire: si muta profondamente il modo stesso in cui la vita viene vissuta.',
+            },
+            {
+              heading: 'Il trionfo dei Grands Boulevards e dei Passages',
+              text: "I Grands Boulevards, ampi viali alberati e monumentali nati dalle grandi opere urbanistiche del secolo scorso tra il centro e il nord della capitale, sono oggi il cuore pulsante della metropoli. Lungo questi corsi s’incrociano folla elegante, carrozze e caffè, osservati con pacata curiosità dal flâneur, che passeggia senza fretta cogliendo i segni di una società in pieno mutamento. Accanto agli spazi aperti, i Passages Couverts — tra cui spicca la celebre Galerie Vivienne, con la sua volta in ferro e vetro e i pavimenti a mosaico — offrono un riparo signorile dalla pioggia e dal frastuono del traffico, dove indugiare davanti a vetrine di gran lusso.",
+            },
+          ],
+        },
+        {
+          images: [
+            {
+              url: '/images/section-1/03-colonne-morris.jpg',
+              caption: 'Colonne Morris',
+            },
+            {
+              url: '/images/section-1/04-trottoir-roulant.jpg',
+              caption: 'Trottoir Roulant · 1900',
+            },
+            {
+              url: '/images/section-1/05-metropolitain.jpg',
+              caption: 'Il Métropolitain',
+            },
+          ],
+          blocks: [
+            {
+              heading: 'La conquista della sera',
+              text: "Con l’avvento dei lampioni elettrici, perfino la geografia della notte cambia: l’ombra arretra, i viali restano animati ben più a lungo e la città acquista un aspetto singolarmente vivo. Lungo i marciapiedi, le Colonne Morris dipinte di verde trasformano la strada in uno spazio di pronto annuncio, tappezzate di manifesti variopinti che bandiscono gli spettacoli e animano gli svaghi della cittadinanza.",
+            },
+            {
+              heading: 'La rivoluzione del movimento',
+              text: "È tuttavia nella rapidità degli spostamenti che la trasformazione urbana si avverte con maggiore forza. Mentre l’Esposizione Universale sbalordisce i visitatori giunti da ogni nazione con il Trottoir Roulant — prodigioso tappeto mobile sopraelevato che trasporta le persone senza fatica come un’immagine dell’avvenire — è il nuovo Métropolitain a ridisegnare davvero la mappa quotidiana di Parigi, accorciando le distanze e collegando i quartieri a un ritmo affatto nuovo.",
+            },
+          ],
+          closingNote:
+            "Così, tra nuovi trasporti, bagliori elettrici e strade mai così brulicanti, Parigi non è più soltanto una nobile cornice d’eleganza: è una grande metropoli moderna in cui spazio, tempo e abitudini quotidiane si vanno riorganizzando.",
+        },
+      ],
+      pullQuote: "«Parigi è una grande metropoli moderna in cui spazio, tempo e abitudini quotidiane si vanno riorganizzando.»",
+      rect: { u: 0.04, v: 0.23, w: 0.92, h: 0.39 },
       dotAnchor: { u: 0.93, v: 0.26 },
     },
     {
-      id: 'belle-epoque-boulevard',
-      order: 2,
+      id: 'chronique-parisienne-1900',
+      order: 3,
       page: 'left',
-      kicker: 'SEZIONE 02 · IN ATTESA DI CONTENUTO',
-      headline: 'LA BELLE ÉPOQUE: LUCE ELETTRICA E VITA NEI BOULEVARD',
-      byline: 'Cronaca culturale · Redazione Esteri',
-      lead: 'I grandi viali parigini si trasformano in un teatro quotidiano di caffè letterari, teatri affollati e nuove invenzioni che cambiano il ritmo delle città.',
+      kicker: 'EDIZIONE SPECIALE — PRIMAVERA 1900  |  PREZZO: 15 CENTESIMI',
+      headline: 'LE CHRONIQUE PARISIENNE',
+      subtitle: 'Corrispondenze dai salotti, dagli atelier e dai boulevard della capitale',
+      lead: 'Dai palcoscenici alle passeggiate al Bois de Boulogne, i couturier trasformano la silhouette femminile in una nuvola di leggerezza.',
       paragraphs: [
-        'La metropolitana appena inaugurata, il cinematografo dei fratelli Lumière e la stampa illustrata avvicinano il pubblico a una stagione di straordinaria vitalità culturale.',
-        'Questa seconda sezione è predisposta come testo dimostrativo italiano: verrà aggiornata con il testo definitivo della seconda parte della presentazione.',
+        "Sebbene molti associno ancora la moda del nuovo secolo alla rigida linea a \"S\" imposta dal busto, la vera avanguardia parigina abita in Rue de la Paix.",
       ],
-      pullQuote: '«Le strade diventano il salotto luminoso della modernità europea.»',
-      caption: 'Illustrazione dimostrativa — Cronologia della modernità di fine Ottocento.',
-      illustrationType: 'timeline-strip',
-      rect: { u: 0.04, v: 0.61, w: 0.92, h: 0.35 },
-      dotAnchor: { u: 0.93, v: 0.64 },
+      threePartChronicle: {
+        parts: [
+          {
+            title: 'OLTRE IL CORSETTO: LA RIVOLUZIONE DELLA SETA DI PAQUIN E DOUCET',
+            deck: 'Dai palcoscenici alle passeggiate al Bois de Boulogne, i couturier trasformano la silhouette femminile in una nuvola di leggerezza.',
+            body: 'Sebbene molti associno ancora la moda del nuovo secolo alla rigida linea a "S" imposta dal busto, la vera avanguardia parigina abita in Rue de la Paix. Jeanne Paquin, prima donna a dominare l\'alta moda internazionale, ha liberato gli abiti dalla pesantezza vittoriana combinando chiffon impalpabili, mussole plissettate, tonalità pastello e pizzo irlandese in rilievo, indispensabili per le corse ad Auteuil. Al numero 21, Jacques Doucet — sarto prediletto di dive come Sarah Bernhardt — costruisce invece le sue vesti come quadri impressionisti: sovrappone tulle, organza e merletti di Valenciennes, creando abiti fluttuanti che trasformano le attrici in icone viventi della Belle Époque.',
+            images: [
+              {
+                url: '/images/section-3/01-mode-auteuil.jpg',
+                caption: 'Corse ad Auteuil · 1900',
+                cropYBias: 0.14,
+              },
+              {
+                url: '/images/section-3/02-paquin-doucet-robe.jpg',
+                caption: 'Atelier Paquin & Doucet',
+                cropYBias: 0.12,
+              },
+            ],
+          },
+          {
+            title: "PIETRA CHE SI FA ONDA: DAL CASTEL BÉRANGER A MAXIM'S",
+            deck: "L'Art Nouveau abbandona le linee rette, conquistando facciate e locali notturni.",
+            body: "Oltre alle celebri pensiline della metropolitana, Hector Guimard rivoluziona l'architettura domestica con il Castel Béranger (XVI arrondissement), premiato come miglior facciata di Parigi: pietra da taglio, mattoni smaltati turchesi e balconi ondulati in ferro battuto rifiutano ogni simmetria classica in favore di curve organiche. La stessa febbre decorativa accende le notti di Rue Royale al ristorante Maxim's, appena rinnovato per l'Esposizione Universale. Qui, immensi specchi in mogano intagliato moltiplicano i riflessi delle vetrate ambrate e delle sinuose modanature a colpo di frusta (coup de fouet), avvolgendo l'ambiente in un movimento continuo.",
+            images: [
+              {
+                url: '/images/section-3/03-castel-beranger.jpg',
+                caption: 'Castel Béranger · Hector Guimard',
+                cropYBias: 0.62,
+              },
+            ],
+          },
+          {
+            title: "LA POESIA DEL VETRO E DELLO SMALTO: L'ARTE DI RENÉ LALIQUE",
+            deck: 'Addio ai diamanti: trionfano la natura, la luce traslucida e la metamorfosi.',
+            body: "«Il valore di un gioiello non risiede nel peso dell'oro, ma nel genio dell'artista». Con questo manifesto René Lalique conquista l'Esposizione Universale e Place Vendôme, trasformando l'alta gioielleria in scultura simbolista. Al posto delle rigide montature di pietre preziose, Lalique utilizza materiali insoliti come il corno scolpito, i vetri opalescenti e gli smalti traslucidi (plique-à-jour), che lasciano filtrare la luce come vetrate gotiche. Nasce così un bestiario onirico e botanico fatto di libellule dalle ali iridate, pavoni, pipistrelli e orchidee appassite.",
+            images: [
+              {
+                url: '/images/section-3/04-lalique-libellula.jpg',
+                caption: 'René Lalique · Smalto plique-à-jour',
+                fit: 'contain',
+              },
+            ],
+          },
+        ],
+        rubricaTitle: "RUBRICA MONDANA — APPUNTI DALL'ESPOSIZIONE",
+        rubricaItems: [
+          {
+            label: 'Da non perdere:',
+            text: "La visita notturna al Palais de l'Électricité al Campo di Marte, illuminato da oltre cinquemila lampadine multicolori.",
+          },
+          {
+            label: 'Il consiglio del cronista:',
+            text: "L'appuntamento per ammirare le ultime creazioni in seta dal vivo è ogni domenica pomeriggio lungo l'Avenue des Acacias.",
+          },
+        ],
+      },
+      rect: { u: 0.04, v: 0.64, w: 0.92, h: 0.32 },
+      dotAnchor: { u: 0.93, v: 0.67 },
     },
     {
-      id: 'manifesto-art-nouveau',
-      order: 3,
+      id: 'cabaret-notti-parigine',
+      order: 2,
       page: 'right',
-      kicker: 'SEZIONE 03 · IN ATTESA DI CONTENUTO',
-      headline: "IL MANIFESTO ILLUSTRATO: L'ARTE SCENDE PER STRADA",
-      byline: 'Rubrica d’Arte e Costume',
-      lead: "Grazie alla litografia a colori, i muri delle capitali europee si vestono di linee sinuose, motivi floreali e figure eleganti accessibili a ogni passante.",
+      kicker: 'LE NOTTI DI MONTMARTRE · 1900',
+      headline: 'CABARET, ASSENZIO E DANZE PROIBITE: IL VOLTO RIBELLE DELLE NOTTI PARIGINE',
+      lead: 'Quando cala la sera, Parigi si trasforma: fra luci soffuse, musica e fumo dei caffè, la notte diviene il palcoscenico d’una nuova libertà, dove l’Eros entra in atto.',
       paragraphs: [
-        "L'Art Nouveau rompe gli schemi accademici dell'Ottocento portando l'estetica negli oggetti di uso quotidiano, dalle vetrine ai teatri, fino ai celebri manifesti pubblicitari.",
-        'Questa terza sezione è predisposta come testo dimostrativo italiano: verrà completata non appena arriverà il testo della terza parte.',
+        'È nei cabaret che la capitale rivela la sua indole più audace. Sull’altura di Montmartre, tra ombre, assenzio e note musicali, la libertà trova finalmente la propria ribalta.',
       ],
-      pullQuote: '«La bellezza esce dalle gallerie per incontrare lo sguardo della folla.»',
-      caption: 'Illustrazione dimostrativa — Stampa e fotografia artistica a Parigi.',
-      illustrationType: 'press-camera',
-      rect: { u: 0.04, v: 0.15, w: 0.92, h: 0.30 },
-      dotAnchor: { u: 0.93, v: 0.18 },
+      horizontalGallery: {
+        images: [
+          {
+            url: '/images/section-2/01-cabaret-notte.jpg',
+            caption: 'Notti di Cabaret',
+          },
+          {
+            url: '/images/section-2/02-chat-noir-ombre.jpg',
+            caption: 'Le Chat Noir · Ombre',
+          },
+          {
+            url: '/images/section-2/03-cabaret-enfer.jpg',
+            caption: "Cabaret de l'Enfer",
+          },
+          {
+            url: '/images/section-2/04-moulin-rouge-cancan.jpg',
+            caption: 'Moulin Rouge · Cancan',
+          },
+        ],
+        partOneBlocks: [
+          {
+            text: "Quando cala la sera, Parigi si trasforma: fra luci soffuse, musica e fumo dei caffè, la notte diviene il palcoscenico d’una nuova libertà, dove l’Eros entra in atto. È nei cabaret che la capitale rivela la sua indole più audace. Sorti come ritrovi di musica, teatro e danza, questi locali sono ormai fucine di ardita sperimentazione artistica, ove la satira s’intreccia all’erotismo e alla provocazione, e all’intrattenimento s’accosta una fiera polemica contro la morale borghese e le convenzioni sociali.",
+          },
+          {
+            text: "Sull’altura di Montmartre, fra chansonniers, spettacoli e vivaci conversazioni, mondi sociali affatto diversi s’incontrano e, per qualche ora, le distanze paiono attenuarsi. Parigi non si appaga più di divertirsi: osa, trasgredisce e inventa; e nei suoi ritrovi notturni, tra ombre, assenzio e note musicali, la libertà trova finalmente la propria ribalta.",
+          },
+        ],
+        partTwoBlocks: [
+          {
+            heading: 'Dove le ombre diventano arte',
+            text: 'Fra poesia, satira e varietà, il cabaret Le Chat Noir si segnala per il singolare teatro delle ombre: sagome ritagliate e animate dalla luce danno vita a suggestive rappresentazioni in cui persino l’oscurità si fa spettacolo.',
+          },
+          {
+            heading: 'L’Inferno in scena',
+            text: 'Inaugurato nel 1892 sempre a Montmartre, il Cabaret de l’Enfer muta l’immaginario demoniaco in vera esperienza teatrale. La sua facciata, simile alle fauci spalancate d’un mostro, accoglie gli avventori in un universo di fiamme e suggestioni infernali, mentre camerieri in veste di diavoli e scenografie provocatorie compiono l’opera sotto il motto: «Entrez et soyez damnés!».',
+          },
+          {
+            heading: 'Il Nulla',
+            text: 'Tra le attrazioni più eccentriche della Parigi notturna, il Cabaret du Néant fa del macabro il proprio punto di forza. Le sue rappresentazioni scherzano con la morte, la vecchiaia e la caducità dell’esistenza, volgendone le inquietudini in uno spettacolo ironico e sorprendente: perfino il Nulla reclama qui il suo palcoscenico.',
+          },
+          {
+            heading: 'Il rosso della notte parigina',
+            text: 'Aperto il 6 ottobre 1889 a Montmartre, il Moulin Rouge s’è imposto rapidamente tra i simboli più celebri della vita notturna della capitale. Fra musica, varietà e le travolgenti esibizioni di cancan, questo locale incarna appieno lo spirito festoso, audace e anticonformista del nostro tempo. E finché le sue pale rosse girano, Parigi non conosce sonno.',
+          },
+        ],
+      },
+      rect: { u: 0.04, v: 0.145, w: 0.92, h: 0.315 },
+      dotAnchor: { u: 0.93, v: 0.175 },
     },
     {
       id: 'colloquio-alphonse-mucha',
@@ -99,8 +242,9 @@ export const NEWSPAPER_EDITION: NewspaperEdition = {
       ],
       subDescription:
         "Nell'intervista sono inseriti riferimenti precisi all'anno 1900, come l'Esposizione Universale di Parigi (dove Mucha decorò realmente il padiglione della Bosnia-Erzegovina) e la collaborazione con l'orafo Georges Fouquet.",
-      caption: 'Immagine dimostrativa — Manifesto in stile Art Nouveau, Parigi 1900.',
+      caption: 'Alphonse Mucha — Gismonda (Sarah Bernhardt, Parigi 1894).',
       illustrationType: 'art-nouveau-mucha',
+      imageUrl: '/images/section-4/gismonda-mucha.jpg',
       rect: { u: 0.04, v: 0.48, w: 0.92, h: 0.48 },
       dotAnchor: { u: 0.93, v: 0.51 },
     },

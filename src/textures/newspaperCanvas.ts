@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import { PAPER_COLORS } from '../config/theme';
 import type {
+  ArticleParagraphBlock,
   IllustrationType,
   NewspaperEdition,
   NewspaperSection,
+  SplitArticlePart,
 } from '../types';
 import { paintAgedNewsprintBackground, type SpineEdge } from './paperTexture';
 
@@ -40,6 +42,7 @@ const FONT_MONO = '"IBM Plex Mono", "Courier New", monospace';
 
 interface MaskRecorder {
   mark(x: number, y: number, w: number, h: number): void;
+  markColorPlate(x: number, y: number, w: number, h: number): void;
 }
 
 function makeCanvas(width: number, height: number): {
@@ -100,7 +103,18 @@ function createMaskRecorder(
       const my = Math.max(0, Math.floor((y - 2) * scale) - pad);
       const mw = Math.min(maskCtx.canvas.width - mx, Math.ceil(w * scale) + pad * 2);
       const mh = Math.min(maskCtx.canvas.height - my, Math.ceil((h + 4) * scale) + pad * 2);
-      maskCtx.fillStyle = '#ffffff';
+      // Red channel = body-text frosted blur mask
+      maskCtx.fillStyle = '#ff0000';
+      maskCtx.fillRect(mx, my, mw, mh);
+    },
+    markColorPlate(x: number, y: number, w: number, h: number) {
+      if (w <= 0 || h <= 0) return;
+      const mx = Math.max(0, Math.floor(x * scale));
+      const my = Math.max(0, Math.floor(y * scale));
+      const mw = Math.min(maskCtx.canvas.width - mx, Math.ceil(w * scale));
+      const mh = Math.min(maskCtx.canvas.height - my, Math.ceil(h * scale));
+      // Green channel = full-color lithograph plate mask (preserves original hues under warm lamps)
+      maskCtx.fillStyle = '#00ff00';
       maskCtx.fillRect(mx, my, mw, mh);
     },
   };
@@ -1755,6 +1769,1072 @@ function drawBodyColumns(
   return chosen.fontSize;
 }
 
+async function loadImageAsset(url: string): Promise<HTMLImageElement | null> {
+  if (typeof Image === 'undefined') return null;
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = url;
+  });
+}
+
+async function preloadSectionImages(
+  edition: NewspaperEdition,
+): Promise<Map<string, HTMLImageElement>> {
+  const urls = new Set<string>();
+  for (const sec of edition.sections) {
+    if (sec.imageUrl) urls.add(sec.imageUrl);
+    if (sec.splitParts) {
+      for (const part of sec.splitParts) {
+        for (const item of part.images) {
+          if (item.url) urls.add(item.url);
+        }
+      }
+    }
+    if (sec.horizontalGallery) {
+      for (const item of sec.horizontalGallery.images) {
+        if (item.url) urls.add(item.url);
+      }
+    }
+    if (sec.threePartChronicle) {
+      for (const part of sec.threePartChronicle.parts) {
+        for (const item of part.images) {
+          if (item.url) urls.add(item.url);
+        }
+      }
+    }
+  }
+  const map = new Map<string, HTMLImageElement>();
+  const entries = await Promise.all(
+    Array.from(urls).map(async (url) => [url, await loadImageAsset(url)] as const),
+  );
+  for (const [url, img] of entries) {
+    if (img) map.set(url, img);
+  }
+  return map;
+}
+
+/**
+ * Renders a real historical photograph framed in authentic broadsheet archival style:
+ * heavy black outer rule, crisp white inner mat, cover-cropped high-contrast monochrome print,
+ * and subtle darkroom edge vignette so real photos integrate seamlessly with white newsprint.
+ */
+function drawArchivalPhotoPlate(
+  ctx: CanvasRenderingContext2D,
+  img: HTMLImageElement | undefined,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  outerRuleWidth = 3.5,
+  matInset = 6,
+  cropYBias = 0.5,
+  fit: 'cover' | 'contain' = 'cover',
+): void {
+  ctx.save();
+  ctx.fillStyle = PAPER_WHITE;
+  ctx.fillRect(x, y, w, h);
+
+  ctx.strokeStyle = INK_DARK;
+  ctx.lineWidth = outerRuleWidth;
+  ctx.strokeRect(
+    x + outerRuleWidth * 0.5,
+    y + outerRuleWidth * 0.5,
+    w - outerRuleWidth,
+    h - outerRuleWidth,
+  );
+
+  const ix = Math.round(x + matInset);
+  const iy = Math.round(y + matInset);
+  const iw = Math.max(16, Math.round(w - matInset * 2));
+  const ih = Math.max(16, Math.round(h - matInset * 2));
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(ix, iy, iw, ih);
+  ctx.clip();
+
+  if (img && img.naturalWidth > 0 && img.naturalHeight > 0) {
+    const imgAspect = img.naturalWidth / img.naturalHeight;
+    const boxAspect = iw / ih;
+
+    if (fit === 'contain') {
+      ctx.fillStyle = '#181614';
+      ctx.fillRect(ix, iy, iw, ih);
+      let dw = iw;
+      let dh = ih;
+      if (imgAspect > boxAspect) {
+        dh = iw / imgAspect;
+      } else {
+        dw = ih * imgAspect;
+      }
+      const dx = ix + (iw - dw) * 0.5;
+      const dy = iy + (ih - dh) * 0.5;
+      ctx.filter = 'grayscale(100%) contrast(116%) brightness(102%)';
+      ctx.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight, dx, dy, dw, dh);
+      ctx.filter = 'none';
+    } else {
+      let sx = 0;
+      let sy = 0;
+      let sw = img.naturalWidth;
+      let sh = img.naturalHeight;
+      if (imgAspect > boxAspect) {
+        sw = img.naturalHeight * boxAspect;
+        sx = (img.naturalWidth - sw) * 0.5;
+      } else {
+        sh = img.naturalWidth / boxAspect;
+        sy = (img.naturalHeight - sh) * Math.max(0, Math.min(1, cropYBias));
+      }
+
+      // Crisp monochrome archival press contrast
+      ctx.filter = 'grayscale(100%) contrast(116%) brightness(98%)';
+      ctx.drawImage(img, sx, sy, sw, sh, ix, iy, iw, ih);
+      ctx.filter = 'none';
+    }
+
+    // Subtle newsprint paper ink harmonization
+    ctx.fillStyle = 'rgba(247, 246, 241, 0.08)';
+    ctx.fillRect(ix, iy, iw, ih);
+  } else {
+    ctx.fillStyle = PLATE_BG;
+    ctx.fillRect(ix, iy, iw, ih);
+  }
+
+  // Subtle archival darkroom vignette
+  const vig = ctx.createRadialGradient(
+    ix + iw * 0.5,
+    iy + ih * 0.5,
+    Math.min(iw, ih) * 0.34,
+    ix + iw * 0.5,
+    iy + ih * 0.5,
+    Math.max(iw, ih) * 0.74,
+  );
+  vig.addColorStop(0, 'rgba(17, 17, 16, 0)');
+  vig.addColorStop(1, 'rgba(17, 17, 16, 0.24)');
+  ctx.fillStyle = vig;
+  ctx.fillRect(ix, iy, iw, ih);
+  ctx.restore();
+
+  ctx.strokeStyle = INK_DARK;
+  ctx.lineWidth = 1.4;
+  ctx.strokeRect(ix + 0.7, iy + 0.7, iw - 1.4, ih - 1.4);
+  ctx.restore();
+}
+
+/**
+ * Renders a full-color vertical lithograph/poster plate (e.g. Alphonse Mucha's Gismonda)
+ * framed with crisp archival double rules and marks its interior in the green mask channel
+ * so the 3D shader keeps its authentic colors with only a very slight warm brown lamp tint.
+ */
+function drawColorPosterPlate(
+  ctx: CanvasRenderingContext2D,
+  mask: MaskRecorder,
+  img: HTMLImageElement,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  outerRuleWidth = 4.0,
+  matInset = 7,
+): void {
+  ctx.save();
+  ctx.fillStyle = PAPER_WHITE;
+  ctx.fillRect(x, y, w, h);
+
+  ctx.strokeStyle = INK_DARK;
+  ctx.lineWidth = outerRuleWidth;
+  ctx.strokeRect(
+    x + outerRuleWidth * 0.5,
+    y + outerRuleWidth * 0.5,
+    w - outerRuleWidth,
+    h - outerRuleWidth,
+  );
+
+  const ix = Math.round(x + matInset);
+  const iy = Math.round(y + matInset);
+  const iw = Math.max(16, Math.round(w - matInset * 2));
+  const ih = Math.max(16, Math.round(h - matInset * 2));
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(ix, iy, iw, ih);
+  ctx.clip();
+
+  // Fill soft archival cream ground and fit the entire vertical poster uncropped
+  ctx.fillStyle = '#f3ebda';
+  ctx.fillRect(ix, iy, iw, ih);
+
+  const imgAspect = img.naturalWidth / img.naturalHeight;
+  const boxAspect = iw / ih;
+  let dw = iw;
+  let dh = ih;
+  if (imgAspect > boxAspect) {
+    dh = iw / imgAspect;
+  } else {
+    dw = ih * imgAspect;
+  }
+  const dx = ix + (iw - dw) * 0.5;
+  const dy = iy + (ih - dh) * 0.5;
+
+  // Full color preserved (zero grayscale)
+  ctx.drawImage(img, 0, 0, img.naturalWidth, img.naturalHeight, dx, dy, dw, dh);
+  ctx.restore();
+
+  // Register color-preserved zone in the green channel of bodyMaskMap
+  mask.markColorPlate(ix, iy, iw, ih);
+
+  ctx.strokeStyle = INK_DARK;
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(ix + 0.75, iy + 0.75, iw - 1.5, ih - 1.5);
+  ctx.restore();
+}
+
+// ============================================================================
+// SPLIT 2-PART PHOTO-ESSAY SECTION RENDERER (SECTION 1 — PARIGI 1900 + 5 PHOTOS)
+// ============================================================================
+
+interface SplitTextLine {
+  text: string;
+  font: string;
+  color: string;
+  gapAfter: number;
+}
+
+function layoutSplitPartText(
+  ctx: CanvasRenderingContext2D,
+  part: SplitArticlePart,
+  w: number,
+  maxH: number,
+  targetFontSize: number,
+  minFontSize = 20,
+): {
+  fontSize: number;
+  lineH: number;
+  lines: SplitTextLine[];
+  totalH: number;
+  fitsAll: boolean;
+} {
+  const build = (fontSize: number) => {
+    const lineH = Math.round(fontSize * 1.29);
+    const headingFont = `700 ${Math.round(fontSize * 1.03)}px ${FONT_HEADLINE}`;
+    const bodyFont = `400 ${fontSize}px ${FONT_BODY}`;
+    const lines: SplitTextLine[] = [];
+
+    part.blocks.forEach((blk, bIdx) => {
+      if (blk.heading) {
+        ctx.font = headingFont;
+        const hLines = wrapText(ctx, blk.heading.trim(), w);
+        hLines.forEach((ln, li) => {
+          lines.push({
+            text: ln,
+            font: headingFont,
+            color: INK_DARK,
+            gapAfter: li === hLines.length - 1 ? Math.round(fontSize * 0.16) : 0,
+          });
+        });
+      }
+      ctx.font = bodyFont;
+      const bLines = wrapText(ctx, blk.text.trim(), w);
+      bLines.forEach((ln, li) => {
+        lines.push({
+          text: ln,
+          font: bodyFont,
+          color: INK_BODY,
+          gapAfter:
+            li === bLines.length - 1 && bIdx < part.blocks.length - 1
+              ? Math.round(fontSize * 0.44)
+              : 0,
+        });
+      });
+    });
+
+    let totalH = 0;
+    for (let i = 0; i < lines.length; i++) {
+      totalH += lineH + (i < lines.length - 1 ? lines[i].gapAfter : 0);
+    }
+    return { fontSize, lineH, lines, totalH, fitsAll: totalH <= maxH };
+  };
+
+  let best = build(targetFontSize);
+  if (!best.fitsAll) {
+    for (let sz = targetFontSize - 1; sz >= minFontSize; sz--) {
+      const attempt = build(sz);
+      best = attempt;
+      if (attempt.fitsAll) break;
+    }
+  }
+  return best;
+}
+
+function drawSplitPhotoEssaySection(
+  ctx: CanvasRenderingContext2D,
+  mask: MaskRecorder,
+  section: NewspaperSection,
+  rx: number,
+  ry: number,
+  rw: number,
+  rh: number,
+  pageW: number,
+  pageH: number,
+  loadedImages: Map<string, HTMLImageElement>,
+): void {
+  const parts = section.splitParts;
+  if (!parts) return;
+
+  const pad = 24;
+  const innerX = rx + pad;
+  const innerY = ry + pad + 6;
+  const innerW = rw - pad * 2;
+  const innerH = rh - pad * 2 - 6;
+
+  const dotX = section.dotAnchor.u * pageW;
+  const dotY = section.dotAnchor.v * pageH;
+  const dotClearRight = dotX > rx + rw * 0.6 && dotY < ry + 200 ? 124 : 0;
+  const headerMaxW = innerW - dotClearRight;
+  const bottomRightClear = 90;
+
+  let curY = innerY;
+
+  // 1. Kicker badge (UNMASKED)
+  if (section.kicker) {
+    const kickerSize = 25;
+    const barH = 38;
+    ctx.font = `700 ${kickerSize}px ${FONT_CONDENSED}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    const kText = section.kicker.toUpperCase();
+    const kw = Math.min(headerMaxW, ctx.measureText(kText).width + 24);
+    ctx.fillStyle = INK_DARK;
+    ctx.fillRect(innerX, curY, kw, barH);
+    ctx.fillStyle = PAPER_WHITE;
+    ctx.fillText(kText, innerX + 12, curY + barH * 0.5 + 1);
+    curY += barH + 10;
+  }
+
+  // 2. Bold Section Headline (UNMASKED)
+  let headSize = 56;
+  ctx.font = `900 ${headSize}px ${FONT_HEADLINE}`;
+  let headLines = wrapText(ctx, section.headline, headerMaxW);
+  while (headLines.length > 2 && headSize > 40) {
+    headSize -= 2;
+    ctx.font = `900 ${headSize}px ${FONT_HEADLINE}`;
+    headLines = wrapText(ctx, section.headline, headerMaxW);
+  }
+  const headLineH = Math.round(headSize * 1.04);
+  ctx.fillStyle = INK_DARK;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  for (const line of headLines) {
+    ctx.fillText(line, innerX, curY);
+    curY += headLineH;
+  }
+
+  // Byline right below headline (MASKED)
+  if (section.byline) {
+    curY += 6;
+    ctx.font = `italic 400 24px ${FONT_BODY}`;
+    ctx.fillStyle = INK_MUTED;
+    ctx.fillText(section.byline, innerX, curY);
+    mask.mark(innerX, curY, Math.min(innerW, ctx.measureText(section.byline).width + 12), 28);
+    curY += 30;
+  }
+
+  drawHairline(ctx, innerX, curY, innerX + innerW, curY, 2.0, INK_DARK);
+  curY += 14;
+
+  // 3. TWO SIDE-BY-SIDE EDITORIAL PARTS (Left Part: 2 photos + text | Right Part: 3 photos + text + closing note)
+  const contentH = innerY + innerH - curY;
+  const splitGap = 32;
+  const leftW = Math.round(innerW * 0.50);
+  const rightX = innerX + leftW + splitGap;
+  const rightW = innerW - leftW - splitGap;
+
+  // Crisp vertical broadsheet divider between Part 1 and Part 2
+  drawHairline(
+    ctx,
+    innerX + leftW + splitGap * 0.5,
+    curY + 2,
+    innerX + leftW + splitGap * 0.5,
+    curY + contentH - 4,
+    2.0,
+    'rgba(17, 17, 16, 0.55)',
+  );
+
+  // Helper to render one part (photo gallery strip + auto-fit prose + optional framed closing note)
+  const renderPart = (
+    part: SplitArticlePart,
+    px: number,
+    pw: number,
+    reserveBottom: number,
+  ) => {
+    let py = curY;
+
+    // Top archival photo strip (2 photos side-by-side in Part 1; 3 photos triptych in Part 2)
+    if (part.images.length > 0) {
+      const imgCount = part.images.length;
+      const imgGap = imgCount >= 3 ? 12 : 16;
+      const eachW = (pw - imgGap * (imgCount - 1)) / imgCount;
+      const photoH = imgCount >= 3 ? 186 : 228;
+
+      part.images.forEach((photo, idx) => {
+        const ix = px + idx * (eachW + imgGap);
+        drawArchivalPhotoPlate(
+          ctx,
+          loadedImages.get(photo.url),
+          ix,
+          py,
+          eachW,
+          photoH,
+          3.2,
+          5,
+        );
+        // Crisp caption beneath each photo (MASKED)
+        ctx.font = `italic 400 ${imgCount >= 3 ? 20 : 22}px ${FONT_BODY}`;
+        ctx.fillStyle = INK_MUTED;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillText(photo.caption, ix + eachW * 0.5, py + photoH + 6, eachW);
+        mask.mark(ix, py + photoH + 4, eachW, 26);
+      });
+
+      py += photoH + 38;
+      drawHairline(ctx, px, py - 6, px + pw, py - 6, 1.1, 'rgba(17, 17, 16, 0.35)');
+    }
+
+    // Reserve space for framed closing note at bottom if present
+    let noteBoxH = 0;
+    let noteFontSize = 25;
+    let noteLineH = Math.round(noteFontSize * 1.3);
+    let noteLines: string[] = [];
+    const notePadX = 18;
+    const noteInnerW = pw - notePadX * 2;
+
+    if (part.closingNote) {
+      const maxNoteH = Math.round((curY + contentH - py - reserveBottom) * 0.29);
+      ctx.font = `italic 400 ${noteFontSize}px ${FONT_BODY}`;
+      noteLines = wrapText(ctx, part.closingNote, noteInnerW);
+      while (noteLines.length * noteLineH + 34 > maxNoteH && noteFontSize > 19) {
+        noteFontSize -= 1;
+        noteLineH = Math.round(noteFontSize * 1.3);
+        ctx.font = `italic 400 ${noteFontSize}px ${FONT_BODY}`;
+        noteLines = wrapText(ctx, part.closingNote, noteInnerW);
+      }
+      noteBoxH = Math.min(maxNoteH, noteLines.length * noteLineH + 34);
+    }
+
+    const proseAvailH =
+      curY + contentH - py - reserveBottom - (noteBoxH > 0 ? noteBoxH + 16 : 0);
+    const layout = layoutSplitPartText(ctx, part, pw, proseAvailH, 30, 20);
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    let ty = py + 4;
+    for (let i = 0; i < layout.lines.length; i++) {
+      const ln = layout.lines[i];
+      if (ty + layout.lineH > py + proseAvailH + 6) break;
+      ctx.font = ln.font;
+      ctx.fillStyle = ln.color;
+      ctx.fillText(ln.text, px, ty);
+      mask.mark(px, ty, pw, layout.lineH);
+      ty += layout.lineH + (i < layout.lines.length - 1 ? ln.gapAfter : 0);
+    }
+
+    // Framed closing note box (bottom of Part 2, cleanly above Avanti · 02 button!)
+    if (part.closingNote && noteBoxH > 0) {
+      const boxY = curY + contentH - reserveBottom - noteBoxH;
+      ctx.fillStyle = 'rgba(17, 17, 16, 0.05)';
+      ctx.fillRect(px, boxY, pw, noteBoxH);
+      ctx.fillStyle = INK_DARK;
+      ctx.fillRect(px, boxY, pw, 4);
+      ctx.fillRect(px, boxY + noteBoxH - 3, pw, 3);
+      ctx.fillRect(px, boxY, 4.5, noteBoxH);
+      ctx.fillRect(px + pw - 2, boxY, 2, noteBoxH);
+
+      ctx.fillStyle = INK_BODY;
+      ctx.font = `italic 400 ${noteFontSize}px ${FONT_BODY}`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      let ny = boxY + 15;
+      for (const nLine of noteLines) {
+        if (ny + noteLineH > boxY + noteBoxH - 6) break;
+        ctx.fillText(nLine, px + notePadX, ny);
+        mask.mark(px + notePadX, ny, noteInnerW, noteLineH);
+        ny += noteLineH;
+      }
+    }
+  };
+
+  renderPart(parts[0], innerX, leftW, 6);
+  renderPart(parts[1], rightX, rightW, bottomRightClear);
+}
+
+// ============================================================================
+// HORIZONTAL 4-PHOTO GALLERY + 3-COLUMN SECTION RENDERER (SECTION 2 — CABARET)
+// ============================================================================
+
+function layoutBlocksIntoColumns(
+  ctx: CanvasRenderingContext2D,
+  blocks: ArticleParagraphBlock[],
+  w: number,
+  colHeights: number[],
+  targetFontSize: number,
+  minFontSize = 17,
+  colGap = 28,
+): {
+  fontSize: number;
+  lineH: number;
+  colW: number;
+  columns: SplitTextLine[][];
+  fitsAll: boolean;
+} {
+  const colCount = colHeights.length;
+  const colW = (w - colGap * (colCount - 1)) / colCount;
+
+  const attemptLayout = (fontSize: number) => {
+    const lineH = Math.round(fontSize * 1.27);
+    const headingFont = `700 ${Math.round(fontSize * 1.04)}px ${FONT_HEADLINE}`;
+    const bodyFont = `400 ${fontSize}px ${FONT_BODY}`;
+    const lines: SplitTextLine[] = [];
+
+    blocks.forEach((blk, bIdx) => {
+      if (blk.heading) {
+        ctx.font = headingFont;
+        const hLines = wrapText(ctx, blk.heading.trim(), colW);
+        hLines.forEach((ln, li) => {
+          lines.push({
+            text: ln,
+            font: headingFont,
+            color: INK_DARK,
+            gapAfter: li === hLines.length - 1 ? Math.round(fontSize * 0.12) : 0,
+          });
+        });
+      }
+      ctx.font = bodyFont;
+      const bLines = wrapText(ctx, blk.text.trim(), colW);
+      bLines.forEach((ln, li) => {
+        lines.push({
+          text: ln,
+          font: bodyFont,
+          color: INK_BODY,
+          gapAfter:
+            li === bLines.length - 1 && bIdx < blocks.length - 1
+              ? Math.round(fontSize * 0.36)
+              : 0,
+        });
+      });
+    });
+
+    let totalTextH = 0;
+    for (let i = 0; i < lines.length; i++) {
+      totalTextH += lineH + (i < lines.length - 1 ? lines[i].gapAfter : 0);
+    }
+    const totalAvailH = colHeights.reduce((s, ch) => s + ch, 0);
+
+    const columns: SplitTextLine[][] = Array.from({ length: colCount }, () => []);
+    let cursor = 0;
+    let remainingTextH = totalTextH;
+    let remainingAvailH = totalAvailH;
+
+    for (let c = 0; c < colCount; c++) {
+      const isLast = c === colCount - 1;
+      const avail = colHeights[c];
+      const propH = remainingAvailH > 0 ? remainingTextH * (avail / remainingAvailH) : avail;
+      const tight = totalAvailH > 0 ? totalTextH / totalAvailH : 0;
+      const targetH = isLast || tight > 0.85 ? avail : Math.min(avail, propH + lineH * 0.55);
+
+      let usedH = 0;
+      while (cursor < lines.length) {
+        const ln = lines[cursor];
+        if (usedH + lineH > avail) break;
+        if (!isLast && columns[c].length > 0 && usedH + lineH > targetH) break;
+        columns[c].push(ln);
+        const stepH = lineH + ln.gapAfter;
+        usedH += stepH;
+        remainingTextH -= stepH;
+        cursor++;
+      }
+      remainingAvailH -= avail;
+    }
+
+    return {
+      fontSize,
+      lineH,
+      colW,
+      columns,
+      fitsAll: cursor >= lines.length,
+    };
+  };
+
+  let best = attemptLayout(targetFontSize);
+  if (!best.fitsAll) {
+    for (let sz = targetFontSize - 1; sz >= minFontSize; sz--) {
+      const att = attemptLayout(sz);
+      best = att;
+      if (att.fitsAll) break;
+    }
+  }
+  return best;
+}
+
+function drawHorizontalGallerySection(
+  ctx: CanvasRenderingContext2D,
+  mask: MaskRecorder,
+  section: NewspaperSection,
+  rx: number,
+  ry: number,
+  rw: number,
+  rh: number,
+  pageW: number,
+  pageH: number,
+  loadedImages: Map<string, HTMLImageElement>,
+): void {
+  const gal = section.horizontalGallery;
+  if (!gal) return;
+
+  const pad = 22;
+  const innerX = rx + pad;
+  const innerY = ry + pad + 6;
+  const innerW = rw - pad * 2;
+  const innerH = rh - pad * 2 - 6;
+
+  const dotX = section.dotAnchor.u * pageW;
+  const dotY = section.dotAnchor.v * pageH;
+  const dotClearRight = dotX > rx + rw * 0.6 && dotY < ry + 200 ? 124 : 0;
+  const headerMaxW = innerW - dotClearRight;
+  const bottomRightClear = 88;
+
+  let curY = innerY;
+
+  // 1. Kicker badge (UNMASKED)
+  if (section.kicker) {
+    const barH = 34;
+    ctx.font = `700 23px ${FONT_CONDENSED}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    const kText = section.kicker.toUpperCase();
+    const kw = Math.min(headerMaxW, ctx.measureText(kText).width + 22);
+    ctx.fillStyle = INK_DARK;
+    ctx.fillRect(innerX, curY, kw, barH);
+    ctx.fillStyle = PAPER_WHITE;
+    ctx.fillText(kText, innerX + 11, curY + barH * 0.5 + 1);
+    curY += barH + 8;
+  }
+
+  // 2. Bold Headline (UNMASKED)
+  let headSize = 52;
+  ctx.font = `900 ${headSize}px ${FONT_HEADLINE}`;
+  let headLines = wrapText(ctx, section.headline, headerMaxW);
+  while (headLines.length > 2 && headSize > 36) {
+    headSize -= 2;
+    ctx.font = `900 ${headSize}px ${FONT_HEADLINE}`;
+    headLines = wrapText(ctx, section.headline, headerMaxW);
+  }
+  const headLineH = Math.round(headSize * 1.04);
+  ctx.fillStyle = INK_DARK;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  for (const line of headLines) {
+    ctx.fillText(line, innerX, curY);
+    curY += headLineH;
+  }
+
+  curY += 8;
+  drawHairline(ctx, innerX, curY, innerX + innerW, curY, 2.0, INK_DARK);
+  curY += 12;
+
+  // 3. THREE VERTICAL ZONES MATCHING SKETCH:
+  //    LEFT (25%): 4 archival photos stacked VERTICALLY down the left side
+  //    MIDDLE (34%): Part 1 full-height column
+  //    RIGHT (38%): Part 2 full-height column (4 Montmartre cabarets above Avanti · 03)
+  const contentH = innerY + innerH - curY;
+  const colGap = 28;
+  const photoColW = Math.round(innerW * 0.25);
+  const part1X = innerX + photoColW + colGap;
+  const part1W = Math.round((innerW - photoColW - colGap * 2) * 0.45);
+  const part2X = part1X + part1W + colGap;
+  const part2W = innerW - photoColW - part1W - colGap * 2;
+
+  // Vertical dividers separating Left photo stack | Middle Part 1 | Right Part 2
+  drawHairline(
+    ctx,
+    innerX + photoColW + colGap * 0.5,
+    curY + 2,
+    innerX + photoColW + colGap * 0.5,
+    curY + contentH - 4,
+    2.0,
+    'rgba(17, 17, 16, 0.55)',
+  );
+  drawHairline(
+    ctx,
+    part1X + part1W + colGap * 0.5,
+    curY + 2,
+    part1X + part1W + colGap * 0.5,
+    curY + contentH - 4,
+    1.6,
+    'rgba(26, 25, 23, 0.42)',
+  );
+
+  // LEFT ZONE: 4 archival cabaret photos stacked vertically!
+  if (gal.images.length > 0) {
+    const count = gal.images.length;
+    const vGap = 10;
+    const captionH = 24;
+    const slotH = (contentH - vGap * (count - 1)) / count;
+    const photoH = Math.max(72, Math.floor(slotH - captionH));
+
+    gal.images.forEach((photo, idx) => {
+      const py = curY + idx * (slotH + vGap);
+      drawArchivalPhotoPlate(
+        ctx,
+        loadedImages.get(photo.url),
+        innerX,
+        py,
+        photoColW,
+        photoH,
+        3.0,
+        4.5,
+      );
+      ctx.font = `italic 400 19px ${FONT_BODY}`;
+      ctx.fillStyle = INK_MUTED;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.fillText(photo.caption, innerX + photoColW * 0.5, py + photoH + 3, photoColW);
+      mask.mark(innerX, py + photoH + 2, photoColW, 22);
+    });
+  }
+
+  // MIDDLE ZONE: Part 1 full-height column
+  const part1Layout = layoutBlocksIntoColumns(
+    ctx,
+    gal.partOneBlocks,
+    part1W,
+    [contentH - 6],
+    32,
+    19,
+    0,
+  );
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  let y1 = curY + 2;
+  const p1Lines = part1Layout.columns[0];
+  for (let i = 0; i < p1Lines.length; i++) {
+    const ln = p1Lines[i];
+    ctx.font = ln.font;
+    ctx.fillStyle = ln.color;
+    ctx.fillText(ln.text, part1X, y1);
+    mask.mark(part1X, y1, part1W, part1Layout.lineH);
+    y1 += part1Layout.lineH + (i < p1Lines.length - 1 ? ln.gapAfter : 0);
+  }
+
+  // RIGHT ZONE: Part 2 full-height column (all 4 Montmartre cabarets above Avanti · 03)
+  const part2Layout = layoutBlocksIntoColumns(
+    ctx,
+    gal.partTwoBlocks,
+    part2W,
+    [Math.max(160, contentH - bottomRightClear)],
+    28,
+    17,
+    0,
+  );
+
+  let y2 = curY + 2;
+  const p2Lines = part2Layout.columns[0];
+  for (let i = 0; i < p2Lines.length; i++) {
+    const ln = p2Lines[i];
+    ctx.font = ln.font;
+    ctx.fillStyle = ln.color;
+    ctx.fillText(ln.text, part2X, y2);
+    mask.mark(part2X, y2, part2W, part2Layout.lineH);
+    y2 += part2Layout.lineH + (i < p2Lines.length - 1 ? ln.gapAfter : 0);
+  }
+}
+
+// ============================================================================
+// THREE-PART CHRONICLE SECTION RENDERER (SECTION 3 — LE CHRONIQUE PARISIENNE)
+// ============================================================================
+
+function drawThreePartChronicleSection(
+  ctx: CanvasRenderingContext2D,
+  mask: MaskRecorder,
+  section: NewspaperSection,
+  rx: number,
+  ry: number,
+  rw: number,
+  rh: number,
+  pageW: number,
+  pageH: number,
+  loadedImages: Map<string, HTMLImageElement>,
+): void {
+  const chron = section.threePartChronicle;
+  if (!chron) return;
+
+  const pad = 22;
+  const innerX = rx + pad;
+  const innerY = ry + pad + 6;
+  const innerW = rw - pad * 2;
+  const innerH = rh - pad * 2 - 6;
+
+  const dotX = section.dotAnchor.u * pageW;
+  const dotY = section.dotAnchor.v * pageH;
+  const dotClearRight = dotX > rx + rw * 0.6 && dotY < ry + 200 ? 124 : 0;
+  const headerMaxW = innerW - dotClearRight;
+  const bottomRightClear = 86;
+
+  let curY = innerY;
+
+  // 1. Edition metadata kicker ribbon (UNMASKED)
+  if (section.kicker) {
+    const barH = 30;
+    ctx.font = `700 20px ${FONT_CONDENSED}`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'middle';
+    const kText = section.kicker.toUpperCase();
+    const kw = Math.min(headerMaxW, ctx.measureText(kText).width + 22);
+    ctx.fillStyle = INK_DARK;
+    ctx.fillRect(innerX, curY, kw, barH);
+    ctx.fillStyle = PAPER_WHITE;
+    ctx.fillText(kText, innerX + 11, curY + barH * 0.5 + 1);
+    curY += barH + 7;
+  }
+
+  // 2. Main Chronicle Title (UNMASKED)
+  ctx.fillStyle = INK_DARK;
+  const titleSize = drawFittedSingleLine(
+    ctx,
+    section.headline,
+    innerX,
+    curY,
+    headerMaxW,
+    (sz) => `900 ${sz}px ${FONT_HEADLINE}`,
+    46,
+    34,
+    'left',
+    0.012,
+  );
+  curY += titleSize + 5;
+
+  // 3. Italic Chronicle Subtitle (UNMASKED)
+  if (section.subtitle) {
+    ctx.font = `italic 600 24px ${FONT_HEADLINE}`;
+    ctx.fillStyle = INK_MUTED;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    const subRes = drawWrappedText(ctx, section.subtitle, innerX, curY, headerMaxW, 28, 1);
+    curY = subRes.endY + 7;
+  }
+
+  curY += drawDoubleRule(ctx, innerX, curY, innerW, 2.5, 1.2, 3) + 10;
+
+  // 4. Three balanced vertical chronicle columns
+  const contentH = innerY + innerH - curY;
+  const colGap = 26;
+  const colW = Math.floor((innerW - colGap * 2) / 3);
+
+  // Vertical column dividers
+  for (let d = 1; d < 3; d++) {
+    const divX = innerX + d * colW + (d - 0.5) * colGap;
+    drawHairline(ctx, divX, curY + 2, divX, curY + contentH - 4, 1.8, 'rgba(17, 17, 16, 0.45)');
+  }
+
+  chron.parts.forEach((part, colIdx) => {
+    const cx = innerX + colIdx * (colW + colGap);
+    let cy = curY;
+    const isLastCol = colIdx === 2;
+
+    // A. Archival Photo Strip at top of each column
+    const photoH = isLastCol ? 168 : 210;
+    const imgCount = part.images.length;
+    if (imgCount > 0) {
+      const imgGap = 10;
+      const eachW = (colW - imgGap * (imgCount - 1)) / imgCount;
+      part.images.forEach((photo, pIdx) => {
+        const px = cx + pIdx * (eachW + imgGap);
+        drawArchivalPhotoPlate(
+          ctx,
+          loadedImages.get(photo.url),
+          px,
+          cy,
+          eachW,
+          photoH,
+          2.8,
+          4.5,
+          photo.cropYBias ?? 0.5,
+          photo.fit ?? 'cover',
+        );
+        ctx.font = `italic 400 17px ${FONT_BODY}`;
+        ctx.fillStyle = INK_MUTED;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillText(photo.caption, px + eachW * 0.5, cy + photoH + 3, eachW);
+        mask.mark(px, cy + photoH + 2, eachW, 20);
+      });
+      cy += photoH + 26;
+    }
+
+    // B. Part Sub-headline (UNMASKED so section structure is clear on overview)
+    let subHeadSize = 25;
+    ctx.font = `700 ${subHeadSize}px ${FONT_CONDENSED}`;
+    let shLines = wrapText(ctx, part.title, colW);
+    while (shLines.length > 2 && subHeadSize > 20) {
+      subHeadSize -= 1;
+      ctx.font = `700 ${subHeadSize}px ${FONT_CONDENSED}`;
+      shLines = wrapText(ctx, part.title, colW);
+    }
+    const shLineH = Math.round(subHeadSize * 1.12);
+    ctx.fillStyle = INK_DARK;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    for (const line of shLines) {
+      ctx.fillText(line, cx, cy);
+      cy += shLineH;
+    }
+    cy += 4;
+    drawHairline(ctx, cx, cy, cx + colW, cy, 1.4, INK_DARK);
+    cy += 6;
+
+    // C. Italic Deck (MASKED)
+    const deckSize = isLastCol ? 19 : 21;
+    const deckLineH = Math.round(deckSize * 1.2);
+    ctx.font = `italic 700 ${deckSize}px ${FONT_HEADLINE}`;
+    ctx.fillStyle = INK_DARK;
+    const deckLines = wrapText(ctx, part.deck, colW);
+    const deckStartY = cy;
+    for (const line of deckLines) {
+      ctx.fillText(line, cx, cy);
+      cy += deckLineH;
+    }
+    mask.mark(cx, deckStartY, colW, cy - deckStartY);
+    cy += 8;
+
+    // D. Reserve Rubrica Mondana framed box at bottom of Column 3 (above Avanti · 04)
+    let rubricaBoxH = 0;
+    let rubricaPlan:
+      | {
+          titleLines: string[];
+          titleSize: number;
+          titleLineH: number;
+          itemLines: Array<{ text: string; font: string; color: string; gapAfter: number }>;
+          itemLineH: number;
+          padX: number;
+          padY: number;
+        }
+      | null = null;
+
+    if (isLastCol && chron.rubricaItems.length > 0) {
+      const padX = 12;
+      const padY = 9;
+      const boxInnerW = colW - padX * 2;
+      const titleSize = 18;
+      const titleLineH = 21;
+      const itemSize = 16;
+      const itemLineH = 20;
+
+      ctx.font = `700 ${titleSize}px ${FONT_CONDENSED}`;
+      const titleLines = wrapText(ctx, chron.rubricaTitle, boxInnerW);
+      const itemLines: Array<{ text: string; font: string; color: string; gapAfter: number }> = [];
+
+      chron.rubricaItems.forEach((item, idx) => {
+        const fullText = `• ${item.label} ${item.text}`;
+        const fnt = `400 ${itemSize}px ${FONT_BODY}`;
+        ctx.font = fnt;
+        const wrapped = wrapText(ctx, fullText, boxInnerW);
+        wrapped.forEach((ln, li) => {
+          itemLines.push({
+            text: ln,
+            font: li === 0 ? `600 ${itemSize}px ${FONT_BODY}` : fnt,
+            color: INK_BODY,
+            gapAfter: li === wrapped.length - 1 && idx < chron.rubricaItems.length - 1 ? 5 : 0,
+          });
+        });
+      });
+
+      let itemsH = 0;
+      for (let i = 0; i < itemLines.length; i++) {
+        itemsH += itemLineH + (i < itemLines.length - 1 ? itemLines[i].gapAfter : 0);
+      }
+
+      rubricaBoxH = padY * 2 + titleLines.length * titleLineH + 6 + itemsH;
+      rubricaPlan = {
+        titleLines,
+        titleSize,
+        titleLineH,
+        itemLines,
+        itemLineH,
+        padX,
+        padY,
+      };
+    }
+
+    // E. Auto-fit Body Paragraph
+    const maxBodyY =
+      curY +
+      contentH -
+      (isLastCol ? bottomRightClear + (rubricaBoxH > 0 ? rubricaBoxH + 10 : 0) : 6);
+    const bodyAvailH = Math.max(120, maxBodyY - cy);
+
+    let bodySize = isLastCol ? 20 : 23;
+    const minBodySize = 15;
+    let bodyLineH = Math.round(bodySize * 1.24);
+    let bodyLines: string[] = [];
+
+    for (let sz = bodySize; sz >= minBodySize; sz--) {
+      bodySize = sz;
+      bodyLineH = Math.round(sz * 1.23);
+      ctx.font = `400 ${sz}px ${FONT_BODY}`;
+      bodyLines = wrapText(ctx, part.body, colW);
+      if (bodyLines.length * bodyLineH <= bodyAvailH) break;
+    }
+
+    ctx.font = `400 ${bodySize}px ${FONT_BODY}`;
+    ctx.fillStyle = INK_BODY;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    const bodyStartY = cy;
+    for (const line of bodyLines) {
+      if (cy + bodyLineH > maxBodyY + 4) break;
+      ctx.fillText(line, cx, cy);
+      cy += bodyLineH;
+    }
+    mask.mark(cx, bodyStartY, colW, cy - bodyStartY);
+
+    // F. Draw Rubrica Mondana framed box at bottom of Column 3
+    if (rubricaPlan && rubricaBoxH > 0) {
+      const boxY = Math.min(cy + 10, curY + contentH - bottomRightClear - rubricaBoxH);
+      ctx.fillStyle = 'rgba(17, 17, 16, 0.055)';
+      ctx.fillRect(cx, boxY, colW, rubricaBoxH);
+      ctx.fillStyle = INK_DARK;
+      ctx.fillRect(cx, boxY, colW, 3);
+      ctx.fillRect(cx, boxY + rubricaBoxH - 2, colW, 2);
+      ctx.fillRect(cx, boxY, 4, rubricaBoxH);
+      ctx.fillRect(cx + colW - 2, boxY, 2, rubricaBoxH);
+
+      let ryBox = boxY + rubricaPlan.padY;
+      ctx.font = `700 ${rubricaPlan.titleSize}px ${FONT_CONDENSED}`;
+      ctx.fillStyle = INK_DARK;
+      for (const tLine of rubricaPlan.titleLines) {
+        ctx.fillText(tLine, cx + rubricaPlan.padX, ryBox);
+        mask.mark(cx + rubricaPlan.padX, ryBox, colW - rubricaPlan.padX * 2, rubricaPlan.titleLineH);
+        ryBox += rubricaPlan.titleLineH;
+      }
+      ryBox += 2;
+      drawHairline(ctx, cx + rubricaPlan.padX, ryBox, cx + colW - rubricaPlan.padX, ryBox, 1.0, 'rgba(17,17,16,0.45)');
+      ryBox += 4;
+
+      for (let i = 0; i < rubricaPlan.itemLines.length; i++) {
+        const it = rubricaPlan.itemLines[i];
+        ctx.font = it.font;
+        ctx.fillStyle = it.color;
+        ctx.fillText(it.text, cx + rubricaPlan.padX, ryBox);
+        mask.mark(cx + rubricaPlan.padX, ryBox, colW - rubricaPlan.padX * 2, rubricaPlan.itemLineH);
+        ryBox += rubricaPlan.itemLineH + (i < rubricaPlan.itemLines.length - 1 ? it.gapAfter : 0);
+      }
+    }
+  });
+}
+
 // ============================================================================
 // DIALOGUE INTERVIEW SECTION RENDERER (SECTION 4 — ALPHONSE MUCHA 1900)
 // ============================================================================
@@ -1882,6 +2962,7 @@ function drawDialogueInterviewSection(
   rh: number,
   pageW: number,
   pageH: number,
+  loadedImages: Map<string, HTMLImageElement>,
 ): void {
   const pad = 26;
   const innerX = rx + pad;
@@ -1922,16 +3003,137 @@ function drawDialogueInterviewSection(
 
   // 2. CLEAN ITALIC SUBTITLE (NO "Subtitle:" prefix — MASKED)
   if (section.subtitle) {
-    const subSize = 31;
-    const subLineH = 39;
+    const subSize = 30;
+    const subLineH = 38;
     ctx.font = `italic 400 ${subSize}px ${FONT_BODY}`;
     ctx.fillStyle = INK_BODY;
     const subRes = drawWrappedText(ctx, section.subtitle, innerX, curY, headerMaxW, subLineH, 3);
     mask.mark(innerX, curY, headerMaxW, subRes.endY - curY + 4);
-    curY = subRes.endY + 14;
+    curY = subRes.endY + 12;
   }
 
-  // 3. WIDE HORIZONTAL DEMO IMAGE BOX (Middle wide box pointed to by user's arrow — UNMASKED)
+  drawHairline(ctx, innerX, curY, innerX + innerW, curY, 1.5, 'rgba(17, 17, 16, 0.48)');
+  curY += 16;
+
+  const posterImg = section.imageUrl ? loadedImages.get(section.imageUrl) : undefined;
+  const lowerH = innerY + innerH - curY;
+
+  // 3. VERTICAL FULL-COLOR POSTER ON THE LEFT + 2 SPACIOUS DIALOGUE COLUMNS ON THE RIGHT
+  if (posterImg && posterImg.naturalWidth > 0 && posterImg.naturalHeight > 0) {
+    const captionH = section.caption ? 34 : 0;
+    const posterMaxH = lowerH - captionH - 4;
+    const posterAspect = posterImg.naturalWidth / posterImg.naturalHeight;
+    // Match Gismonda's exact vertical proportions so 100% of the lithograph fits cleanly
+    const posterW = Math.max(
+      390,
+      Math.min(500, Math.round(posterMaxH * posterAspect + 16)),
+    );
+    const posterH = Math.min(posterMaxH, Math.round((posterW - 14) / posterAspect + 14));
+
+    drawColorPosterPlate(ctx, mask, posterImg, innerX, curY, posterW, posterH, 4.0, 7);
+
+    if (section.caption) {
+      ctx.font = `italic 400 20px ${FONT_BODY}`;
+      ctx.fillStyle = INK_MUTED;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.fillText(section.caption, innerX + posterW * 0.5, curY + posterH + 7, posterW);
+      mask.mark(innerX, curY + posterH + 5, posterW, 26);
+    }
+
+    const splitGap = 32;
+    const divX = innerX + posterW + splitGap * 0.5;
+    drawHairline(ctx, divX, curY + 2, divX, curY + lowerH - 6, 2.0, 'rgba(17, 17, 16, 0.45)');
+
+    const textAreaX = innerX + posterW + splitGap;
+    const textAreaW = innerW - posterW - splitGap;
+    const colCount = 2;
+    const colGap = 32;
+    const colW = (textAreaW - colGap * (colCount - 1)) / colCount;
+    const hasSubDesc = Boolean(section.subDescription);
+
+    let noteBoxH = 0;
+    let noteFontSize = 25;
+    let noteLineH = Math.round(noteFontSize * 1.32);
+    let noteLines: string[] = [];
+    const notePadX = 20;
+    const noteInnerW = colW - notePadX * 2;
+
+    if (hasSubDesc && section.subDescription) {
+      const maxBoxH = Math.round(lowerH * 0.34);
+      ctx.font = `italic 400 ${noteFontSize}px ${FONT_BODY}`;
+      noteLines = wrapText(ctx, section.subDescription, noteInnerW);
+      while (noteLines.length * noteLineH + 42 > maxBoxH && noteFontSize > 19) {
+        noteFontSize -= 1;
+        noteLineH = Math.round(noteFontSize * 1.32);
+        ctx.font = `italic 400 ${noteFontSize}px ${FONT_BODY}`;
+        noteLines = wrapText(ctx, section.subDescription, noteInnerW);
+      }
+      noteBoxH = Math.min(maxBoxH, noteLines.length * noteLineH + 42);
+    }
+
+    const col2ReservedBottom = hasSubDesc ? noteBoxH + bottomRightClear + 22 : bottomRightClear;
+    const colHeights = [lowerH, Math.max(160, lowerH - col2ReservedBottom)];
+
+    const exchanges = section.dialogue ?? [];
+    let chosen = layoutDialogueColumns(ctx, exchanges, textAreaW, colHeights, 34, colGap);
+    if (!chosen.fitsAll) {
+      for (let sz = 33; sz >= 22; sz--) {
+        const attempt = layoutDialogueColumns(ctx, exchanges, textAreaW, colHeights, sz, colGap);
+        chosen = attempt;
+        if (attempt.fitsAll) break;
+      }
+    }
+
+    // Center hairline between the 2 dialogue columns
+    const colDivX = textAreaX + chosen.colW + colGap * 0.5;
+    drawHairline(ctx, colDivX, curY + 4, colDivX, curY + lowerH - 6, 1.4, 'rgba(26, 25, 23, 0.34)');
+
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    for (let c = 0; c < colCount; c++) {
+      const colLines = chosen.columns[c];
+      const colX = textAreaX + c * (chosen.colW + colGap);
+      let ly = curY;
+      for (let i = 0; i < colLines.length; i++) {
+        const ln = colLines[i];
+        ctx.font = ln.font;
+        ctx.fillStyle = ln.color;
+        ctx.fillText(ln.text, colX + ln.indent, ly);
+        mask.mark(colX + ln.indent, ly, chosen.colW - ln.indent, chosen.lineH);
+        ly += chosen.lineH + (i < colLines.length - 1 ? ln.gapAfter : 0);
+      }
+    }
+
+    // Bottom-right framed historical note box cleanly above Panoramica
+    if (hasSubDesc && noteBoxH > 0) {
+      const noteX = textAreaX + (colCount - 1) * (chosen.colW + colGap);
+      const boxY = curY + lowerH - bottomRightClear - noteBoxH;
+
+      ctx.fillStyle = 'rgba(17, 17, 16, 0.05)';
+      ctx.fillRect(noteX, boxY, chosen.colW, noteBoxH);
+      ctx.fillStyle = INK_DARK;
+      ctx.fillRect(noteX, boxY, chosen.colW, 4.5);
+      ctx.fillRect(noteX, boxY + noteBoxH - 3.5, chosen.colW, 3.5);
+      ctx.fillRect(noteX, boxY, 4.5, noteBoxH);
+      ctx.fillRect(noteX + chosen.colW - 2.5, boxY, 2.5, noteBoxH);
+
+      ctx.fillStyle = INK_BODY;
+      ctx.font = `italic 400 ${noteFontSize}px ${FONT_BODY}`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      let ny = boxY + 18;
+      for (const nLine of noteLines) {
+        if (ny + noteLineH > boxY + noteBoxH - 8) break;
+        ctx.fillText(nLine, noteX + notePadX, ny);
+        mask.mark(noteX + notePadX, ny, noteInnerW, noteLineH);
+        ny += noteLineH;
+      }
+    }
+    return;
+  }
+
+  // Fallback: wide procedural illustration + 3 columns if no vertical image is provided
   const plateH = 290;
   if (section.illustrationType) {
     drawIllustration(ctx, section.illustrationType, innerX, curY, innerW, plateH, 5, 4.5, 8);
@@ -1952,13 +3154,12 @@ function drawDialogueInterviewSection(
   curY += 16;
 
   // 4. LOWER AREA: 3 BALANCED DIALOGUE COLUMNS WITH BOTTOM-RIGHT SUB-DESCRIPTION BOX
-  const lowerH = innerY + innerH - curY;
+  const fallbackLowerH = innerY + innerH - curY;
   const colCount = 3;
   const colGap = 32;
   const colW = (innerW - colGap * (colCount - 1)) / colCount;
   const hasSubDesc = Boolean(section.subDescription);
 
-  // Measure the bottom-right sub-description box first so Column 3 reserves its exact height cleanly
   let noteBoxH = 0;
   let noteFontSize = 26;
   let noteLineH = Math.round(noteFontSize * 1.32);
@@ -1967,7 +3168,7 @@ function drawDialogueInterviewSection(
   const noteInnerW = colW - notePadX * 2;
 
   if (hasSubDesc && section.subDescription) {
-    const maxBoxH = Math.round(lowerH * 0.44);
+    const maxBoxH = Math.round(fallbackLowerH * 0.44);
     ctx.font = `italic 400 ${noteFontSize}px ${FONT_BODY}`;
     noteLines = wrapText(ctx, section.subDescription, noteInnerW);
     while (noteLines.length * noteLineH + 46 > maxBoxH && noteFontSize > 20) {
@@ -1980,9 +3181,8 @@ function drawDialogueInterviewSection(
   }
 
   const col3ReservedBottom = hasSubDesc ? noteBoxH + bottomRightClear + 22 : bottomRightClear;
-  const colHeights = [lowerH, lowerH, Math.max(120, lowerH - col3ReservedBottom)];
+  const colHeights = [fallbackLowerH, fallbackLowerH, Math.max(120, fallbackLowerH - col3ReservedBottom)];
 
-  // Auto-fit 3-column Italian dialogue (bigger crisp font up to 35px -> floor 23px so 100% fits!)
   const exchanges = section.dialogue ?? [];
   let chosen = layoutDialogueColumns(ctx, exchanges, innerW, colHeights, 35, colGap);
   if (!chosen.fitsAll) {
@@ -1993,13 +3193,11 @@ function drawDialogueInterviewSection(
     }
   }
 
-  // Crisp vertical hairline dividers between the 3 columns
   for (let c = 1; c < colCount; c++) {
     const divX = innerX + c * chosen.colW + (c - 0.5) * colGap;
-    drawHairline(ctx, divX, curY + 4, divX, curY + lowerH - 6, 1.4, 'rgba(26, 25, 23, 0.34)');
+    drawHairline(ctx, divX, curY + 4, divX, curY + fallbackLowerH - 6, 1.4, 'rgba(26, 25, 23, 0.34)');
   }
 
-  // Render all 3 dialogue columns & mask them cleanly
   ctx.textAlign = 'left';
   ctx.textBaseline = 'top';
   for (let c = 0; c < colCount; c++) {
@@ -2016,10 +3214,9 @@ function drawDialogueInterviewSection(
     }
   }
 
-  // 5. RIGHT-END SUB-DESCRIPTION BOX (Anchored cleanly at the bottom of Column 3 above Panoramica!)
   if (hasSubDesc && noteBoxH > 0) {
     const noteX = innerX + (colCount - 1) * (chosen.colW + colGap);
-    const boxY = curY + lowerH - bottomRightClear - noteBoxH;
+    const boxY = curY + fallbackLowerH - bottomRightClear - noteBoxH;
 
     ctx.fillStyle = 'rgba(17, 17, 16, 0.05)';
     ctx.fillRect(noteX, boxY, chosen.colW, noteBoxH);
@@ -2027,6 +3224,7 @@ function drawDialogueInterviewSection(
     ctx.fillRect(noteX, boxY, chosen.colW, 4.5);
     ctx.fillRect(noteX, boxY + noteBoxH - 3.5, chosen.colW, 3.5);
     ctx.fillRect(noteX, boxY, 4.5, noteBoxH);
+    ctx.fillRect(noteX + chosen.colW - 2.5, boxY, 2.5, noteBoxH);
 
     ctx.fillStyle = INK_BODY;
     ctx.font = `italic 400 ${noteFontSize}px ${FONT_BODY}`;
@@ -2052,6 +3250,7 @@ function drawNewspaperSection(
   section: NewspaperSection,
   pageW: number,
   pageH: number,
+  loadedImages: Map<string, HTMLImageElement>,
 ): void {
   const rx = Math.round(section.rect.u * pageW);
   const ry = Math.round(section.rect.v * pageH);
@@ -2071,9 +3270,30 @@ function drawNewspaperSection(
   ctx.fillStyle = INK_DARK;
   ctx.fillRect(rx, ry, rw, 6);
 
+  // Use dedicated split 2-part photo-essay layout for Section 1 (5 real archival photos!)
+  if (section.splitParts) {
+    drawSplitPhotoEssaySection(ctx, mask, section, rx, ry, rw, rh, pageW, pageH, loadedImages);
+    ctx.restore();
+    return;
+  }
+
+  // Use dedicated vertical 4-photo gallery + 3-column layout for Section 2 (Cabaret!)
+  if (section.horizontalGallery) {
+    drawHorizontalGallerySection(ctx, mask, section, rx, ry, rw, rh, pageW, pageH, loadedImages);
+    ctx.restore();
+    return;
+  }
+
+  // Use dedicated 3-part Parisian chronicle + 4-photo + Rubrica Mondana layout for Section 3
+  if (section.threePartChronicle) {
+    drawThreePartChronicleSection(ctx, mask, section, rx, ry, rw, rh, pageW, pageH, loadedImages);
+    ctx.restore();
+    return;
+  }
+
   // Use dedicated Italian dialogue-interview layout for Section 4 (or any section with dialogue)
   if (section.dialogue && section.dialogue.length > 0) {
-    drawDialogueInterviewSection(ctx, mask, section, rx, ry, rw, rh, pageW, pageH);
+    drawDialogueInterviewSection(ctx, mask, section, rx, ry, rw, rh, pageW, pageH, loadedImages);
     ctx.restore();
     return;
   }
@@ -2409,7 +3629,7 @@ function drawLeftSpreadMasthead(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(
-    '01 ESPOSIZIONE 1900  ✦  02 LA BELLE ÉPOQUE  ✦  03 ART NOUVEAU  ✦  04 A COLLOQUIO CON ALPHONSE MUCHA',
+    '01 LA METROPOLI 1900  ✦  02 CABARET DI MONTMARTRE  ✦  03 LE CHRONIQUE PARISIENNE  ✦  04 ALPHONSE MUCHA',
     mx + mw * 0.5,
     (y + 722) * 0.5,
   );
@@ -2490,7 +3710,7 @@ function drawRightSpreadFolio(
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(
-    '03 IL MANIFESTO ILLUSTRATO  ✦  04 INTERVISTA ESCLUSIVA: ALPHONSE MUCHA E L’ESPOSIZIONE DEL 1900',
+    '02 CABARET E NOTTI DI MONTMARTRE  ✦  04 INTERVISTA ESCLUSIVA: ALPHONSE MUCHA E L’ESPOSIZIONE DEL 1900',
     mx + mw * 0.5,
     (guideRuleY + 456) * 0.5,
   );
@@ -3133,7 +4353,10 @@ export async function createNewspaperPrintAssets(
   edition: NewspaperEdition,
   maxAnisotropy: number = 8,
 ): Promise<NewspaperPrintAssets> {
-  await waitForFonts();
+  const [, loadedImages] = await Promise.all([
+    waitForFonts(),
+    preloadSectionImages(edition),
+  ]);
 
   const anisotropy = Math.max(1, maxAnisotropy);
 
@@ -3160,7 +4383,7 @@ export async function createNewspaperPrintAssets(
   drawLeftSpreadMasthead(leftPrint.ctx, edition);
 
   for (const sec of edition.sections.filter((s) => s.page === 'left')) {
-    drawNewspaperSection(leftPrint.ctx, leftMaskRec, sec, PRINT_W, PRINT_H);
+    drawNewspaperSection(leftPrint.ctx, leftMaskRec, sec, PRINT_W, PRINT_H, loadedImages);
   }
 
   // 5. Right Spread Page (2048 x 3344) + Body Mask (1024 x 1672)
@@ -3171,7 +4394,7 @@ export async function createNewspaperPrintAssets(
   drawRightSpreadFolio(rightPrint.ctx, edition);
 
   for (const sec of edition.sections.filter((s) => s.page === 'right')) {
-    drawNewspaperSection(rightPrint.ctx, rightMaskRec, sec, PRINT_W, PRINT_H);
+    drawNewspaperSection(rightPrint.ctx, rightMaskRec, sec, PRINT_W, PRINT_H, loadedImages);
   }
 
   // Convert canvases to Three.js CanvasTextures with proper colorSpace & anisotropy

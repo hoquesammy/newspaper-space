@@ -21,6 +21,50 @@ export interface DialogueExchange {
   answer: string;
 }
 
+export interface ArchivalPhotoItem {
+  url: string;
+  caption: string;
+  /** Vertical focal bias when cropping ('cover' mode): 0 = top, 0.5 = center, 1 = bottom */
+  cropYBias?: number;
+  /** Image framing mode: default 'cover', or 'contain' for jewelry/objects on dark ground */
+  fit?: 'cover' | 'contain';
+}
+
+export interface ArticleParagraphBlock {
+  heading?: string;
+  text: string;
+}
+
+export interface SplitArticlePart {
+  images: ArchivalPhotoItem[];
+  blocks: ArticleParagraphBlock[];
+  closingNote?: string;
+}
+
+export interface HorizontalGalleryArticle {
+  images: ArchivalPhotoItem[];
+  partOneBlocks: ArticleParagraphBlock[];
+  partTwoBlocks: ArticleParagraphBlock[];
+}
+
+export interface ChronicleColumnPart {
+  title: string;
+  deck: string;
+  body: string;
+  images: ArchivalPhotoItem[];
+}
+
+export interface ChronicleNoteItem {
+  label: string;
+  text: string;
+}
+
+export interface ThreePartChronicle {
+  parts: [ChronicleColumnPart, ChronicleColumnPart, ChronicleColumnPart];
+  rubricaTitle: string;
+  rubricaItems: ChronicleNoteItem[];
+}
+
 export interface NewspaperSection {
   id: string;
   order: number;
@@ -32,6 +76,9 @@ export interface NewspaperSection {
   lead: string;
   paragraphs: string[];
   dialogue?: DialogueExchange[];
+  splitParts?: [SplitArticlePart, SplitArticlePart];
+  horizontalGallery?: HorizontalGalleryArticle;
+  threePartChronicle?: ThreePartChronicle;
   subDescription?: string;
   pullQuote?: string;
   caption?: string;
