@@ -577,7 +577,7 @@ void main() {
   vec3 sharpPrint = texture2D(uPrintMap, vUv).rgb;
   vec4 maskSample = texture2D(uBodyMaskMap, vUv);
   float bodyMask = maskSample.r;
-  float colorPlateMask = smoothstep(0.25, 0.75, maskSample.g);
+  float rawColorPlateMask = smoothstep(0.25, 0.75, maskSample.g);
 
   // --- 1. Magic Sequential Ink Reveal & Per-Section Lookup ---
   float grain = paperGrainFbm(docUv * 24.0 + vec2(uPageSide * 3.7, 1.2));
@@ -645,6 +645,8 @@ void main() {
 
   float revealMask = revealState.x;
   float frontierBloom = revealState.y;
+  // Gate color-plate lighting by revealMask so unrevealed blank paper never flashes white during page turns!
+  float colorPlateMask = rawColorPlateMask * revealMask;
 
   // --- 2. Target-Directed Per-Section Clarity & 9-Tap Frosted Gaussian Blur ---
   // Unselected sections (including adjacent articles right beside the active section!)

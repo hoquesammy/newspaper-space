@@ -100,6 +100,9 @@ export interface NewspaperEdition {
   frontCoverHeadline: string;
   frontCoverSubhead: string;
   frontCoverDeck: string;
+  frontCoverImageUrl?: string;
+  frontCoverCaptionTitle?: string;
+  frontCoverCaptionNote?: string;
   sections: NewspaperSection[];
   floatingPhrases: string[];
 }

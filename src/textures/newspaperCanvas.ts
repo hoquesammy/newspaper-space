@@ -1784,6 +1784,7 @@ async function preloadSectionImages(
   edition: NewspaperEdition,
 ): Promise<Map<string, HTMLImageElement>> {
   const urls = new Set<string>();
+  if (edition.frontCoverImageUrl) urls.add(edition.frontCoverImageUrl);
   for (const sec of edition.sections) {
     if (sec.imageUrl) urls.add(sec.imageUrl);
     if (sec.splitParts) {
@@ -3725,6 +3726,7 @@ function drawRightSpreadFolio(
 function drawFrontCover(
   ctx: CanvasRenderingContext2D,
   edition: NewspaperEdition,
+  loadedImages: Map<string, HTMLImageElement>,
 ): void {
   paintAgedNewsprintBackground(ctx, PRINT_W, PRINT_H, 'left', 198911);
 
@@ -3843,185 +3845,85 @@ function drawFrontCover(
   const deck = drawWrappedText(ctx, edition.frontCoverDeck, mx + 24, y, mw - 48, 44, 2, 'center');
   y = deck.endY + 22;
 
-  // --- DRAMATIC DOUBLE-FRAMED HALFTONE CENTERPIECE (ART NOUVEAU / PARIGI 1900) ---
-  const heroH = 928;
-  drawIllustration(ctx, 'art-nouveau-mucha', mx, y, mw, heroH, 7, 5, 11);
-  y += heroH + 12;
-
-  const capBarH = 66;
-  ctx.fillStyle = 'rgba(17, 17, 16, 0.055)';
-  ctx.fillRect(mx, y, mw, capBarH);
-  ctx.fillStyle = INK_DARK;
-  ctx.fillRect(mx, y, 6, capBarH);
-
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.font = `700 24px ${FONT_CONDENSED}`;
-  const capPrefix = 'PARIGI, 1900 — ';
-  ctx.fillText(capPrefix, mx + 20, y + capBarH * 0.5 + 1);
-  const capPrefixW = ctx.measureText(capPrefix).width;
-
-  ctx.fillStyle = INK_BODY;
-  ctx.font = `italic 400 26px ${FONT_BODY}`;
-  ctx.fillText(
-    "Nel cuore dell'Esposizione Universale, i manifesti di Art Nouveau vestono i boulevard parigini di nuova armonia.",
-    mx + 20 + capPrefixW,
-    y + capBarH * 0.5 + 1,
-  );
-  y += capBarH + 20;
-
-  y += drawTripleRule(ctx, mx, y, mw, 6, 2, 3, 4) + 24;
-
-  // --- LOWER FRONT-PAGE BROADSHEET LAYOUT (2-COL LEAD + BOXED INDEX COLUMN) ---
+  // --- FRONT-PAGE LAYOUT: HUGE VERTICAL MADAME X PORTRAIT LEFT + BOTTOM-RIGHT DESCRIPTION ---
   const bottomLimit = PRINT_H - 134;
   const lowerH = bottomLimit - y;
   const splitGap = 36;
-  const leadW = Math.round(mw * 0.625);
-  const indexX = mx + leadW + splitGap;
-  const indexW = mw - leadW - splitGap;
+  const photoW = Math.round(mw * 0.615);
+  const indexX = mx + photoW + splitGap;
+  const indexW = mw - photoW - splitGap;
 
-  drawHairline(ctx, mx + leadW + splitGap * 0.5, y, mx + leadW + splitGap * 0.5, bottomLimit, 2.2, INK_DARK);
+  // LEFT 61.5%: MASSIVE FULL-HEIGHT VERTICAL PORTRAIT (MADAME X)
+  const coverImg = edition.frontCoverImageUrl
+    ? loadedImages.get(edition.frontCoverImageUrl)
+    : undefined;
+  if (coverImg && coverImg.naturalWidth > 0 && coverImg.naturalHeight > 0) {
+    drawArchivalPhotoPlate(ctx, coverImg, mx, y, photoW, lowerH, 6.5, 10, 0.32, 'cover');
+  } else {
+    drawIllustration(ctx, 'art-nouveau-mucha', mx, y, photoW, lowerH, 7, 5, 11);
+  }
 
-  // LEFT 62.5%: BOLD 2-COLUMN FRONT FEATURE PREVIEW
-  const leadSec = edition.sections[0];
-  const secondSec = edition.sections[1] ?? leadSec;
-  let ly = y;
-
-  ctx.font = `700 26px ${FONT_CONDENSED}`;
-  const leadKicker = 'CORRISPONDENZA SPECIALE  ·  PARIGI 1900';
-  const lkW = ctx.measureText(leadKicker).width + 26;
-  ctx.fillStyle = INK_DARK;
-  ctx.fillRect(mx, ly, lkW, 40);
-  ctx.fillStyle = PAPER_WHITE;
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(leadKicker, mx + 13, ly + 21);
-  ly += 52;
-
-  ctx.fillStyle = INK_DARK;
-  ctx.font = `900 58px ${FONT_HEADLINE}`;
-  const leadHeadRes = drawWrappedText(ctx, leadSec.headline, mx, ly, leadW, 62, 2);
-  ly = leadHeadRes.endY + 12;
-
-  drawHairline(ctx, mx, ly, mx + leadW, ly, 2, INK_DARK);
-  ly += 12;
-
-  ctx.fillStyle = INK_MUTED;
-  ctx.font = `italic 400 28px ${FONT_BODY}`;
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'top';
-  ctx.fillText(leadSec.byline ?? 'Dal nostro inviato speciale · Parigi', mx, ly);
-  ly += 42;
-
-  const frontLeadParas = [
-    ...leadSec.paragraphs,
-    secondSec.lead,
-    ...secondSec.paragraphs,
-  ];
-  drawBodyColumns(
-    ctx,
-    null,
-    leadSec.lead,
-    frontLeadParas,
-    mx,
-    ly,
-    leadW,
-    bottomLimit - ly,
-    2,
-    35,
-    {
-      minFontSize: 32,
-      pullQuote: leadSec.pullQuote,
-      dropCapLines: 3,
-      colGap: 34,
-      allowOverflow: true,
-    },
-  );
-
-  // RIGHT 35.5%: HEAVY-RULED "IN QUESTA EDIZIONE" INDEX COLUMN (ALL 4 SECTIONS)
+  // BOTTOM-RIGHT BOX: FRAMED MADAME X ARTWORK DESCRIPTION (clean empty parchment above)
   ctx.save();
-  ctx.fillStyle = 'rgba(17, 17, 16, 0.025)';
-  ctx.fillRect(indexX, y, indexW, lowerH);
-  ctx.strokeStyle = INK_DARK;
-  ctx.lineWidth = 4.5;
-  ctx.strokeRect(indexX + 2.25, y + 2.25, indexW - 4.5, lowerH - 4.5);
-  ctx.lineWidth = 1.4;
-  ctx.strokeRect(indexX + 9, y + 9, indexW - 18, lowerH - 18);
+  const hasCoverDesc = Boolean(edition.frontCoverCaptionTitle || edition.frontCoverCaptionNote);
+  if (hasCoverDesc) {
+    const descBoxH = 580;
+    const dBoxY = bottomLimit - descBoxH;
+    ctx.fillStyle = 'rgba(17, 17, 16, 0.045)';
+    ctx.fillRect(indexX, dBoxY, indexW, descBoxH);
+    ctx.strokeStyle = INK_DARK;
+    ctx.lineWidth = 5;
+    ctx.strokeRect(indexX + 2.5, dBoxY + 2.5, indexW - 5, descBoxH - 5);
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(indexX + 10, dBoxY + 10, indexW - 20, descBoxH - 20);
 
-  const idxHeaderH = 62;
-  ctx.fillStyle = INK_DARK;
-  ctx.fillRect(indexX + 9, y + 9, indexW - 18, idxHeaderH);
-  ctx.fillStyle = PAPER_WHITE;
-  ctx.font = `700 32px ${FONT_CONDENSED}`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('IN QUESTA EDIZIONE', indexX + indexW * 0.5, y + 9 + idxHeaderH * 0.5 + 1);
+    const dPadX = 32;
+    const dInnerW = indexW - dPadX * 2;
+    let dy = dBoxY + 38;
 
-  const ixPad = 26;
-  const itemX = indexX + ixPad;
-  const itemW = indexW - ixPad * 2;
-  const quoteReserveH = 226;
-  const listTop = y + 9 + idxHeaderH + 22;
-  const listAvailH = lowerH - (idxHeaderH + 34) - quoteReserveH;
-  const slotH = listAvailH / Math.max(1, edition.sections.length);
-
-  edition.sections.forEach((sec, i) => {
-    const sy = listTop + i * slotH;
-
-    const numW = 48;
-    const numH = 36;
+    const badgeText = 'IN PRIMA PAGINA · PARIGI 1884';
+    ctx.font = `700 22px ${FONT_CONDENSED}`;
+    const bw = Math.min(dInnerW, ctx.measureText(badgeText).width + 24);
     ctx.fillStyle = INK_DARK;
-    ctx.fillRect(itemX, sy, numW, numH);
+    ctx.fillRect(indexX + dPadX, dy, bw, 36);
     ctx.fillStyle = PAPER_WHITE;
-    ctx.font = `700 24px ${FONT_CONDENSED}`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(`0${sec.order}`, itemX + numW * 0.5, sy + numH * 0.5 + 1);
-
-    ctx.fillStyle = INK_MUTED;
-    ctx.font = `700 21px ${FONT_CONDENSED}`;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    const pgLabel = sec.page === 'left' ? 'PAG. 1' : 'PAG. 2';
-    const secTag = sec.kicker ? `${sec.kicker} · ${pgLabel}` : `INTERVISTA ESCLUSIVA · ${pgLabel}`;
-    ctx.fillText(secTag, itemX + numW + 12, sy + numH * 0.5 + 1);
+    ctx.fillText(badgeText, indexX + dPadX + 12, dy + 19);
+    dy += 58;
 
-    ctx.fillStyle = INK_DARK;
-    ctx.font = `900 30px ${FONT_HEADLINE}`;
-    const hRes = drawWrappedText(ctx, sec.headline, itemX, sy + numH + 8, itemW, 34, 2);
+    if (edition.frontCoverCaptionTitle) {
+      ctx.fillStyle = INK_DARK;
+      ctx.font = `900 38px ${FONT_HEADLINE}`;
+      const titleRes = drawWrappedText(
+        ctx,
+        edition.frontCoverCaptionTitle,
+        indexX + dPadX,
+        dy,
+        dInnerW,
+        48,
+        5,
+      );
+      dy = titleRes.endY + 22;
+    }
 
-    const previewText = sec.subtitle || sec.lead;
-    if (previewText && hRes.endY + 28 < sy + slotH - 10) {
+    drawHairline(ctx, indexX + dPadX, dy, indexX + indexW - dPadX, dy, 1.8, 'rgba(17,17,16,0.45)');
+    dy += 24;
+
+    if (edition.frontCoverCaptionNote) {
       ctx.fillStyle = INK_BODY;
-      ctx.font = `400 23px ${FONT_BODY}`;
-      drawWrappedText(ctx, previewText, itemX, hRes.endY + 6, itemW, 27, 2);
+      ctx.font = `italic 400 32px ${FONT_BODY}`;
+      drawWrappedText(
+        ctx,
+        edition.frontCoverCaptionNote,
+        indexX + dPadX,
+        dy,
+        dInnerW,
+        42,
+        6,
+      );
     }
-
-    if (i < edition.sections.length - 1) {
-      drawHairline(ctx, itemX, sy + slotH - 8, itemX + itemW, sy + slotH - 8, 1.1, 'rgba(17,17,16,0.32)');
-    }
-  });
-
-  // Bottom framed Pull-Quote Box inside Index Column
-  const qBoxTop = y + lowerH - quoteReserveH - 16;
-  const qBoxH = quoteReserveH - 6;
-  ctx.fillStyle = INK_DARK;
-  ctx.fillRect(itemX, qBoxTop, itemW, 5);
-  ctx.fillStyle = 'rgba(17, 17, 16, 0.06)';
-  ctx.fillRect(itemX, qBoxTop + 5, itemW, qBoxH - 9);
-  ctx.fillStyle = INK_DARK;
-  ctx.fillRect(itemX, qBoxTop + qBoxH - 4, itemW, 4);
-
-  ctx.fillStyle = INK_DARK;
-  ctx.font = `italic 700 30px ${FONT_HEADLINE}`;
-  const coverQuote =
-    "«L'arte e l'industria finalmente dialogano per rendere più bello il mondo moderno.»";
-  const cqRes = drawWrappedText(ctx, coverQuote, itemX + 16, qBoxTop + 22, itemW - 32, 37, 3, 'center');
-  ctx.fillStyle = INK_MUTED;
-  ctx.font = `600 18px ${FONT_MONO}`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'top';
-  ctx.fillText('— ALPHONSE MUCHA · PARIGI 1900', itemX + itemW * 0.5, cqRes.endY + 14);
+  }
   ctx.restore();
 
   // --- BOTTOM FOLIO RULE ---
@@ -4362,7 +4264,7 @@ export async function createNewspaperPrintAssets(
 
   // 1. Front Cover (2048 x 3344)
   const front = makeCanvas(PRINT_W, PRINT_H);
-  drawFrontCover(front.ctx, edition);
+  drawFrontCover(front.ctx, edition, loadedImages);
 
   // 2. Back Cover (2048 x 3344)
   const back = makeCanvas(PRINT_W, PRINT_H);

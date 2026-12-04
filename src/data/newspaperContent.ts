@@ -9,10 +9,14 @@ export const NEWSPAPER_EDITION: NewspaperEdition = {
   bannerHeadline: 'ESPOSIZIONE UNIVERSALE 1900: IL TRIONFO DEL NUOVO SECOLO',
   bannerSubhead:
     'Tra padiglioni illuminati a giorno, progresso industriale e arte nuova, Parigi apre le porte al Novecento sotto gli occhi di tutta Europa',
-  frontCoverHeadline: 'PARIGI 1900',
+  frontCoverHeadline: 'SCANDALO',
   frontCoverSubhead: 'ESPOSIZIONE UNIVERSALE · LA BELLE ÉPOQUE IN MOSTRA',
   frontCoverDeck:
     'Corrispondenze speciali dalla Senna, il trionfo della luce elettrica e il colloquio esclusivo con Alphonse Mucha',
+  frontCoverImageUrl: '/images/front-page/madame-x.jpg',
+  frontCoverCaptionTitle: 'Ritratto di Madame X (Madame X), John Singer Sargent (1884).',
+  frontCoverCaptionNote:
+    '(Maison Félix la casa di alta moda parigina guidata dallo stilista Émile Martin Poussineau.)',
   sections: [
     {
       id: 'metropoli-nuovo-secolo',
